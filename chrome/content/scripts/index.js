@@ -4452,7 +4452,7 @@ PDF 锚点直达：${pageLink}`;
           linkParentSignal(tabController, mainWin ? windowControllers.get(mainWin)?.signal : void 0);
           const tabResult = tabs.add({
             type: "todolist",
-            title: "Zotero TaskFlow待办事项",
+            title: "Zotero TaskFlow 待办事项",
             select: true,
             data: options,
             onClose: () => {

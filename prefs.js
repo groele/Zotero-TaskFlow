@@ -1,4 +1,4 @@
-// Zotero TaskFlow - Default Preferences (v17.0.1)
+// Zotero TaskFlow - Default Preferences (v17.0.2)
 // Group 1: Window Modes & Multi-window Layout
 pref("extensions.taskflow.windowMode", "tab");
 pref("extensions.taskflow.subwindowAlwaysOnTop", false);

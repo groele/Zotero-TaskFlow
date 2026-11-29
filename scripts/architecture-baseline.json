@@ -4,8 +4,15 @@
   "capturedAt": "2026-11-06",
   "debtCleared": true,
   "note": "Known §5.9 debt. Listed files may stay at or below the recorded line count, but must never grow; any other source file above 360 lines fails the guard. Remove an entry only after splitting that module below 360 lines. Every entry must still exist and must still exceed the ceiling - stale entries are rejected by the baseline integrity test.",
-  "lastReleasedVersion": "17.0.1",
+  "lastReleasedVersion": "17.0.2",
   "splitHistory": [
+    {
+      "version": "17.0.2",
+      "date": "2026-11-29",
+      "resolved": [
+        "Normalized Simplified Chinese Item Pane heading spacing to 'Zotero TaskFlow 待办事项' across FTL and source modules"
+      ]
+    },
     {
       "version": "17.0.1",
       "date": "2026-11-29",

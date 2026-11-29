@@ -10,12 +10,12 @@ taskflow-toolbar-tooltip = 打开 Zotero TaskFlow 任务工作台 (Ctrl+Alt+T)
 taskflow-reader-add-task = 将选中文本/批注转为研读待办 (Ctrl+Shift+T)
 # 此消息应用到整个原生 collapsible-section。仅设置属性，以保留标题和正文控件。
 taskflow-item-pane-header =
-    .label = Zotero TaskFlow待办事项
-    .tooltiptext = Zotero TaskFlow待办事项与研读任务
+    .label = Zotero TaskFlow 待办事项
+    .tooltiptext = Zotero TaskFlow 待办事项与研读任务
 taskflow-item-pane-sidenav =
-    .title = 打开 Zotero TaskFlow待办事项
-    .aria-label = Zotero TaskFlow待办事项
-    .tooltiptext = 打开 Zotero TaskFlow待办事项
+    .title = 打开 Zotero TaskFlow 待办事项
+    .aria-label = Zotero TaskFlow 待办事项
+    .tooltiptext = 打开 Zotero TaskFlow 待办事项
 taskflow-item-pane-count =
     { $count ->
         [0] 此文献暂无待办事项
@@ -43,12 +43,12 @@ todolist-collection-menu-plan = 为此分类所有文献批量生成研读清单
 todolist-toolbar-tooltip = 打开 Zotero TaskFlow 任务工作台 (Ctrl+Alt+T)
 todolist-reader-add-task = 将选中文本/批注转为研读待办 (Ctrl+Shift+T)
 todolist-item-pane-header =
-    .label = Zotero TaskFlow待办事项
-    .tooltiptext = Zotero TaskFlow待办事项与研读任务
+    .label = Zotero TaskFlow 待办事项
+    .tooltiptext = Zotero TaskFlow 待办事项与研读任务
 todolist-item-pane-sidenav =
-    .title = 打开 Zotero TaskFlow待办事项
-    .aria-label = Zotero TaskFlow待办事项
-    .tooltiptext = 打开 Zotero TaskFlow待办事项
+    .title = 打开 Zotero TaskFlow 待办事项
+    .aria-label = Zotero TaskFlow 待办事项
+    .tooltiptext = 打开 Zotero TaskFlow 待办事项
 todolist-item-pane-count =
     { $count ->
         [0] 此文献暂无待办事项
@@ -168,11 +168,11 @@ taskflow-pref-release-info-footer =
     .aria-label = 版本信息
 taskflow-pref-release-title = 版本信息
 taskflow-pref-release-notes-label = 版本说明
-taskflow-pref-release-notes-content = 升级至 v17.0.1：修复设置面板未注册显示与 Fluent 命名空间/色板绑定缺陷，按 40px 基准线精修设置页排版，全面统一设置页、右侧详情栏与主看板为 Zotero 10 原生桌面审美。
+taskflow-pref-release-notes-content = 升级至 v17.0.2：修复设置面板未注册显示与 Fluent 命名空间/色板绑定缺陷，按 40px 基准线精修设置页排版，全面统一设置页、右侧详情栏与主看板为 Zotero 10 原生桌面审美。
 taskflow-pref-build-date-label = 构建日期
 taskflow-pref-build-date-value = 2026-11-29
 taskflow-pref-package-download-label = 最新安装包
-taskflow-pref-package-download-link = 下载 TaskFlow v17.0.1
+taskflow-pref-package-download-link = 下载 TaskFlow v17.0.2
 taskflow-pref-repository-label = 项目仓库
 taskflow-pref-repository-link = GitHub 仓库
 
@@ -191,7 +191,7 @@ taskflow-pref-field-defaultDueDays = 研读任务默认截止天数
 taskflow-pref-field-readingProfile = 默认精读清单体系
 taskflow-pref-field-defaultTaskType = 默认待办学术分类
 taskflow-pref-field-defaultPriority = 新建任务默认优先级
-taskflow-pref-field-enableItemPane = 在文献右侧详情栏中展示“Zotero TaskFlow待办事项”区域（重启 Zotero 后生效）
+taskflow-pref-field-enableItemPane = 在文献右侧详情栏中展示“Zotero TaskFlow 待办事项”区域（重启 Zotero 后生效）
 taskflow-pref-field-itemPaneShowProgressBar = 在侧边详情栏中展示研读完成度彩色进度条
 taskflow-pref-field-itemPaneShowSubtasks = 在侧边详情栏中直接展示子任务清单与快速复选
 taskflow-pref-field-locateOnTaskClick = 在列表或看板中点击关联文献任务卡片时，主窗口自动定位并高亮该条目

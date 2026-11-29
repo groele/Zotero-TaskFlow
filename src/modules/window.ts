@@ -167,7 +167,7 @@ export class TaskFlowWindow extends TaskFlowWindowToolbar {
 
         const tabResult = tabs.add({
           type: 'todolist',
-          title: 'Zotero TaskFlow待办事项',
+          title: 'Zotero TaskFlow 待办事项',
           select: true,
           data: options,
           onClose: () => {

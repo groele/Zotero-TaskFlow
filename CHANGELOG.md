@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.0.2 - 2026-11-29
+
+### UI & Localization Polish
+- Added the missing CJK/Latin spacing in Simplified Chinese UI labels (`Zotero TaskFlow 待办事项`) across `locale/zh-CN/taskflow.ftl`, `src/modules/window.ts`, and `src/preferences/model.ts` so the Item Pane section heading matches native Zotero Flow naming conventions.
+
 ## 17.0.1 - 2026-11-29
 
 ### Bug Fixes & Native UI Polish
