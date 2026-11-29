@@ -138,7 +138,22 @@ test('§3 preferences.xhtml has zero hardcoded UI text (100% Fluent data-l10n-id
 
   const openCount = (xhtml.match(/<html:details[^>]*open/g) || []).length;
   assert.equal(openCount, 1, `exactly one details card must be open by default, found ${openCount}`);
+  assert.ok(
+    /<html:link\s+rel="localization"\s+href="taskflow\.ftl"\s*\/>/.test(xhtml),
+    'preferences.xhtml must declare <html:link rel="localization" href="taskflow.ftl"/>'
+  );
+  assert.ok(
+    xhtml.includes('id="todolist-tag-color-palette"') || xhtml.includes('id="taskflow-tag-color-palette"'),
+    'preferences.xhtml must declare color palette ID for tagsBinding.ts'
+  );
   t.diagnostic('preferences.xhtml confirmed 100% Fluent driven with first-card open rule');
+});
+
+test('§4.1 host runtime registers and unregisters Zotero.PreferencePanes', (t) => {
+  const srcJoined = walk('src', ['.ts']).map((file) => read(file)).join('\n');
+  assert.match(srcJoined, /Zotero\.PreferencePanes\.register\s*\(/, 'src/ must register Zotero.PreferencePanes');
+  assert.match(srcJoined, /Zotero\.PreferencePanes\.unregister\s*\(/, 'src/ must unregister Zotero.PreferencePanes on shutdown');
+  t.diagnostic('Zotero.PreferencePanes register/unregister lifecycle verified');
 });
 
 test('§3 source filenames carry no version numbers or transient prefixes', () => {
@@ -254,6 +269,8 @@ test('§6 version fields are aligned across manifest, package, lock, brand, UI, 
 
   const badgeVersion = xhtml.match(/class="todolist-pref-version">v([^<]+)</)?.[1];
   const updateVersion = update.addons['taskflow@groele.org']?.updates?.[0]?.version;
+  const zhFtlVersion = read('locale/zh-CN/taskflow.ftl').match(/taskflow-pref-package-download-link\s*=.*v(\d+\.\d+\.\d+)/)?.[1];
+  const enFtlVersion = read('locale/en-US/taskflow.ftl').match(/taskflow-pref-package-download-link\s*=.*v(\d+\.\d+\.\d+)/)?.[1];
 
   const versions = {
     'manifest.json': manifest.version,
@@ -262,6 +279,8 @@ test('§6 version fields are aligned across manifest, package, lock, brand, UI, 
     'docs/brand/product.json': product.version,
     'preferences.xhtml badge': badgeVersion,
     'update.json': updateVersion,
+    'locale/zh-CN/taskflow.ftl': zhFtlVersion,
+    'locale/en-US/taskflow.ftl': enFtlVersion,
   };
 
   const unique = [...new Set(Object.values(versions))];

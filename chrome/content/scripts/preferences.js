@@ -558,6 +558,7 @@
 
   // src/preferences/uiBinding.ts
   var HTML = "http://www.w3.org/1999/xhtml";
+  var SUBORDINATE_KEYS = new Set(Object.values(DEPENDENCY_RULES).flat());
   var containerControllers = /* @__PURE__ */ new WeakMap();
   function resetContainerSignal(container, doc, parentSignal) {
     containerControllers.get(container)?.abort();
@@ -593,7 +594,7 @@
       reportOperationError(doc.defaultView?.Zotero, doc, "保存设置", error);
     } finally {
       control.disabled = false;
-      if (control instanceof HTMLInputElement && control.type === "checkbox") {
+      if ("type" in control && control.type === "checkbox") {
         control.checked = Boolean(getPref(key));
       } else {
         control.value = String(getPref(key));
@@ -608,9 +609,10 @@
     container.replaceChildren();
     for (const [key, labelText, type, options] of items) {
       const currentVal = getPref(key);
+      const isSubordinate = SUBORDINATE_KEYS.has(key);
       if (type === "check") {
         const row = doc.createElementNS(HTML, "label");
-        row.className = "todolist-check-row";
+        row.className = isSubordinate ? "todolist-check-row is-subordinate" : "todolist-check-row";
         const input = doc.createElementNS(HTML, "input");
         input.type = "checkbox";
         input.id = `pref-${key}`;
@@ -634,7 +636,7 @@
         container.appendChild(row);
       } else if (type === "select") {
         const row = doc.createElementNS(HTML, "div");
-        row.className = "todolist-control-row";
+        row.className = isSubordinate ? "todolist-control-row is-subordinate" : "todolist-control-row";
         const label = doc.createElementNS(HTML, "label");
         label.className = "todolist-control-label";
         label.textContent = labelText;
@@ -666,7 +668,7 @@
         container.appendChild(row);
       } else if (type === "text" || type === "time") {
         const row = doc.createElementNS(HTML, "div");
-        row.className = "todolist-control-row";
+        row.className = isSubordinate ? "todolist-control-row is-subordinate" : "todolist-control-row";
         const label = doc.createElementNS(HTML, "label");
         label.className = "todolist-control-label";
         label.textContent = labelText;
@@ -789,6 +791,10 @@
         if (pane._todolistInited || pane._taskflowInited) return;
         pane._todolistInited = true;
         pane._taskflowInited = true;
+      }
+      try {
+        targetWin?.MozXULElement?.insertFTLIfNeeded?.("taskflow.ftl");
+      } catch (_) {
       }
       fallbackController?.abort();
       fallbackController = null;

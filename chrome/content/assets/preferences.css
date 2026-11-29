@@ -161,15 +161,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 14px 0 6px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--flow-pref-divider);
+  margin: 16px 0 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--flow-pref-divider);
   color: var(--flow-pref-text);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
 }
-.todolist-pref-subheading:first-child { margin-top: 2px; }
+.todolist-pref-subheading:first-child,
+.todolist-pref-desc + .todolist-pref-subheading {
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
+}
 
 /* Level 2: Primary Checkbox Row - Icon at 0 (16px), Label text at 24px (40px Golden Line) */
 .todolist-check-row {
@@ -181,7 +186,14 @@
   margin: 0;
   padding: 6px 0;
   cursor: pointer;
+  font-size: 14px;
   line-height: 1.6;
+  transition: opacity 120ms ease;
+}
+
+/* Level 3: Subordinate Checkbox Row - 24px indent to align with 40px Golden Line */
+.todolist-check-row.is-subordinate {
+  margin-inline-start: 24px;
 }
 
 /* Level 3: Subordinate Help Description - 24px indent to align with 40px Golden Line */
@@ -189,16 +201,22 @@
   margin: 2px 0 10px 24px;
 }
 
-/* Level 3: Subordinate Controls - 24px indent to align with 40px line */
+/* Level 2: Primary Select/Input Row - Flush at 16px content line */
 .todolist-control-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(8em, 15em);
+  grid-template-columns: minmax(0, 1fr) minmax(10em, 17em);
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px 14px;
   min-width: 0;
-  margin-inline-start: 24px;
-  padding: 6px 0;
+  margin-inline-start: 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--flow-pref-divider);
+  transition: opacity 120ms ease;
+}
+
+/* Level 3: Subordinate Select/Input Row - 24px indent to align with 40px Golden Line */
+.todolist-control-row.is-subordinate {
+  margin-inline-start: 24px;
 }
 
 .todolist-control-row:last-child { border-bottom: 0; }
@@ -206,7 +224,7 @@
 .todolist-control-label {
   min-width: 0;
   color: var(--flow-pref-text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.6;
   text-align: start;
@@ -292,12 +310,156 @@ select.todolist-control { width: 100%; cursor: pointer; }
   background: color-mix(in srgb, var(--flow-pref-danger) 12%, transparent);
 }
 
+.todolist-pref-btn-warning {
+  border-color: color-mix(in srgb, var(--flow-pref-warning) 42%, transparent);
+  background: color-mix(in srgb, var(--flow-pref-warning) 6%, transparent);
+  color: var(--flow-pref-warning);
+}
+
+.todolist-pref-btn-warning:hover {
+  background: color-mix(in srgb, var(--flow-pref-warning) 12%, transparent);
+}
+
+.todolist-pref-danger-heading {
+  color: var(--flow-pref-danger);
+}
+
+.todolist-check-row.is-disabled,
+.todolist-control-row.is-disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.todolist-pref-tag-list,
 .todolist-pref-tags-container,
 .todolist-tag-creator-bar,
 .todolist-export-grid,
 .todolist-import-bar,
 .todolist-shortcut-help {
   margin-inline-start: 24px;
+}
+
+.todolist-pref-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px 10px;
+}
+
+.todolist-tag-creator-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.todolist-tag-input,
+.todolist-import-select {
+  max-width: 240px;
+  flex: 1 1 180px;
+}
+
+.todolist-color-picker-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--flow-pref-divider);
+  border-radius: 999px;
+  background: Field;
+}
+
+.todolist-export-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.todolist-import-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.todolist-import-status {
+  margin: 6px 0 0 24px;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 1.4em;
+}
+
+.todolist-shortcut-help {
+  margin-top: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--flow-pref-divider);
+  border-radius: 7px;
+  background: Field;
+}
+
+.todolist-shortcut-help .todolist-pref-desc {
+  margin: 0;
+}
+
+.todolist-pref-btn {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.todolist-pref-color-dot {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.todolist-pref-color-dot:hover {
+  transform: scale(1.1);
+}
+
+.todolist-pref-color-dot.active {
+  border-color: var(--flow-pref-text);
+  box-shadow: 0 0 0 2px Field;
+  transform: scale(1.1);
+}
+
+.todolist-pref-tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--flow-pref-border);
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.todolist-pref-tag-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.todolist-pref-tag-delete:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 .todolist-pref-actions,

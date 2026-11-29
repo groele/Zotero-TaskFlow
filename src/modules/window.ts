@@ -337,11 +337,12 @@ export class TaskFlowWindow extends TaskFlowWindowToolbar {
 
   openPreferencesPane(window: Window | null = null): void {
     try {
+      const paneID = this._preferencePaneID || 'todolist-preferences-pane';
       const win = (window || Zotero.getMainWindow?.()) as (Window & { openDialog?: (...args: unknown[]) => void }) | null;
       if (Zotero.Utilities?.Internal?.openPreferences) {
-        Zotero.Utilities.Internal.openPreferences('todolist-preferences-pane');
+        Zotero.Utilities.Internal.openPreferences(paneID);
       } else if (win?.openPreferences) {
-        win.openPreferences('todolist-preferences-pane');
+        win.openPreferences(paneID);
       } else {
         win?.openDialog?.(
           'chrome://zotero/content/preferences/preferences.xhtml',

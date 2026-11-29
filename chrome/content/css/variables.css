@@ -46,16 +46,16 @@
   --danger-border: rgba(180, 35, 24, 0.22);
 
   /* ==========================================================================
-     2. Light Theme - Neutral Foundation (Zotero Clean Workspace)
+     2. Light Theme - Neutral Foundation (Zotero 10+ Native Workspace)
      ========================================================================== */
-  --bg: #f5f6f8;
+  --bg: #f6f6f7;
   --surface: #ffffff;
-  --surface-subtle: #f0f2f5;
-  --surface-hover: #eaecee;
+  --surface-subtle: #f1f2f4;
+  --surface-hover: #e8eaee;
   --text: #1f2328;
-  --text-secondary: #57606a;
-  --text-muted: #8c959f;
-  --border: #e1e4e8;
+  --text-secondary: #555e69;
+  --text-muted: #848d97;
+  --border: #dfe2e6;
   --border-light: #eceef1;
 
   /* Priority Colors */
@@ -138,15 +138,15 @@
   --primary-border: rgba(155, 188, 255, 0.3);
   --focus-ring: rgba(155, 188, 255, 0.28);
 
-  --bg: #18181b;
-  --surface: #222225;
-  --surface-subtle: #29292e;
-  --surface-hover: #323238;
-  --text: #f4f4f6;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
-  --border: #38383e;
-  --border-light: #2d2d33;
+  --bg: #1e1e1e;
+  --surface: #262628;
+  --surface-subtle: #232325;
+  --surface-hover: #323236;
+  --text: #eeeeee;
+  --text-secondary: #a8a8b0;
+  --text-muted: #7c7c85;
+  --border: #3a3a40;
+  --border-light: #2e2e33;
 
   /* Academic Dark Accents */
   --academic-blue: #3b82f6;
@@ -192,15 +192,15 @@
     --primary-border: rgba(155, 188, 255, 0.3);
     --focus-ring: rgba(155, 188, 255, 0.28);
 
-    --bg: #18181b;
-    --surface: #222225;
-    --surface-subtle: #29292e;
-    --surface-hover: #323238;
-    --text: #f4f4f6;
-    --text-secondary: #a1a1aa;
-    --text-muted: #71717a;
-    --border: #38383e;
-    --border-light: #2d2d33;
+    --bg: #1e1e1e;
+    --surface: #262628;
+    --surface-subtle: #232325;
+    --surface-hover: #323236;
+    --text: #eeeeee;
+    --text-secondary: #a8a8b0;
+    --text-muted: #7c7c85;
+    --border: #3a3a40;
+    --border-light: #2e2e33;
 
     --academic-blue: #3b82f6;
     --academic-blue-bg: rgba(59, 130, 246, 0.14);

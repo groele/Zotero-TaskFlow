@@ -168,11 +168,11 @@ taskflow-pref-release-info-footer =
     .aria-label = 版本信息
 taskflow-pref-release-title = 版本信息
 taskflow-pref-release-notes-label = 版本说明
-taskflow-pref-release-notes-content = 升级至 v16.0.4：全面启用 TypeScript 严格模式静态类型守卫、重构窗口/侧栏/设置面板/桥接层为声明式 AbortController 生命周期零泄漏清理、修复并发更新与跨窗口错误及日期边界缺陷。
+taskflow-pref-release-notes-content = 升级至 v17.0.1：修复设置面板未注册显示与 Fluent 命名空间/色板绑定缺陷，按 40px 基准线精修设置页排版，全面统一设置页、右侧详情栏与主看板为 Zotero 10 原生桌面审美。
 taskflow-pref-build-date-label = 构建日期
-taskflow-pref-build-date-value = 2026-11-13
+taskflow-pref-build-date-value = 2026-11-29
 taskflow-pref-package-download-label = 最新安装包
-taskflow-pref-package-download-link = 下载 TaskFlow v16.0.4
+taskflow-pref-package-download-link = 下载 TaskFlow v17.0.1
 taskflow-pref-repository-label = 项目仓库
 taskflow-pref-repository-link = GitHub 仓库
 

@@ -251,3 +251,106 @@ test('Edge cases: concurrent updateTaskState, strict date bounds, overwrite norm
   const planTasks = native.disk().tasks.filter((x) => x.zoteroItemKey === 'VAL');
   assert.equal(planTasks.length, 1, 'collection reading plan must skip deleted items and duplicates');
 });
+
+test('host init registers Zotero.PreferencePanes, openPreferencesPane targets it, and shutdown unregisters it', async () => {
+  const native = makeHost();
+  const registered = [];
+  const unregistered = [];
+  const opened = [];
+  native.context.Services = {
+    wm: {
+      getEnumerator: () => ({ hasMoreElements: () => false }),
+      getMostRecentWindow: () => null,
+      addListener: () => {},
+      removeListener: () => {}
+    }
+  };
+  native.context.Zotero.PreferencePanes = {
+    register: async (config) => {
+      registered.push(config);
+      return config.id || 'registered-taskflow-pane';
+    },
+    unregister: (id) => {
+      unregistered.push(id);
+    }
+  };
+  native.context.Zotero.Utilities = {
+    Internal: {
+      openPreferences: (paneID) => opened.push(paneID)
+    }
+  };
+
+  await native.host.init();
+  assert.equal(registered.length, 1, 'host.init() must register the preference pane');
+  assert.equal(registered[0].pluginID, 'taskflow@groele.org');
+  assert.equal(registered[0].id, 'todolist-preferences-pane');
+  assert.equal(registered[0].label, 'Zotero TaskFlow');
+  assert.equal(registered[0].defaultXUL, true);
+  assert.match(registered[0].src, /preferences\.xhtml$/);
+  assert.ok(registered[0].scripts.some((s) => s.endsWith('preferences.js')));
+  assert.ok(registered[0].stylesheets.some((s) => s.endsWith('preferences.css')));
+
+  native.host.openPreferencesPane();
+  assert.deepEqual(opened, ['todolist-preferences-pane']);
+
+  await native.host.shutdown();
+  assert.deepEqual(unregistered, ['todolist-preferences-pane']);
+});
+
+test('real preferences.xhtml initializes FTL, color palette tag creation, and dailySummary dependency', async (t) => {
+  const xhtml = read('chrome/content/preferences.xhtml')
+    .replace(/<html:div([^>]*)\/>/g, '<div$1></div>')
+    .replace(/<html:/g, '<')
+    .replace(/<\/html:/g, '</')
+    .replace(/<vbox\b/g, '<div')
+    .replace(/<\/vbox>/g, '</div>')
+    .replace(/<linkset[^>]*>[\s\S]*?<\/linkset>/g, '');
+  const dom = new JSDOM(`<!doctype html><html><body>${xhtml}</body></html>`, { runScripts: 'outside-only' });
+  t.after(() => dom.window.close());
+  const win = dom.window;
+  const ftlCalls = [];
+  const savedPatches = [];
+  const prefValues = new Map([['extensions.taskflow.dailySummary', false]]);
+
+  win.MozXULElement = { insertFTLIfNeeded: (href) => ftlCalls.push(href) };
+  win.Zotero = {
+    Prefs: {
+      get: (k) => prefValues.get(k),
+      set: (k, v) => prefValues.set(k, v)
+    },
+    logError: () => {},
+    TaskFlow: {
+      loadData: async () => ({ tasks: [], settings: {}, customTags: [] }),
+      saveData: async (patch) => { savedPatches.push(patch); }
+    }
+  };
+  win.eval(read('chrome/content/scripts/preferences.js'));
+  win.TaskFlow_Preferences.init(win);
+
+  assert.deepEqual(ftlCalls, ['taskflow.ftl']);
+
+  // dailySummary controls summaryTime disabled state & 40px subordinate alignment classes
+  const dailySummary = win.document.getElementById('pref-dailySummary');
+  const summaryTime = win.document.getElementById('pref-summaryTime');
+  const windowMode = win.document.getElementById('pref-windowMode');
+  const progressBarCheck = win.document.getElementById('pref-itemPaneShowProgressBar');
+  assert.equal(windowMode.closest('.todolist-control-row').classList.contains('is-subordinate'), false);
+  assert.equal(summaryTime.closest('.todolist-control-row').classList.contains('is-subordinate'), true);
+  assert.equal(progressBarCheck.closest('.todolist-check-row').classList.contains('is-subordinate'), true);
+  assert.equal(summaryTime.disabled, true);
+  dailySummary.checked = true;
+  dailySummary.dispatchEvent(new win.Event('change'));
+  await waitFor(() => summaryTime.disabled === false);
+
+  // Clicking a non-default color dot updates the color used when creating a custom tag
+  const blueDot = win.document.querySelector('#todolist-tag-color-palette button[data-color="#3b82f6"]');
+  assert.ok(blueDot, 'color palette dot must exist');
+  blueDot.click();
+  assert.equal(blueDot.getAttribute('aria-pressed'), 'true');
+  win.document.getElementById('todolist-new-tag-name').value = 'Top Venue';
+  win.document.getElementById('todolist-btn-add-tag').click();
+  await waitFor(() => savedPatches.some((p) => p.customTagChanges?.added?.length === 1));
+  const addedTag = savedPatches.find((p) => p.customTagChanges?.added?.length === 1).customTagChanges.added[0];
+  assert.equal(addedTag.name, 'Top Venue');
+  assert.equal(addedTag.color, '#3b82f6');
+});

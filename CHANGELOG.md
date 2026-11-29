@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.0.1 - 2026-11-29
+
+### Bug Fixes & Native UI Polish
+- Restored `Zotero.PreferencePanes.register` / `unregister` lifecycle in host runtime (`src/modules/windowMenus.ts`, `src/index.ts`) so **Zotero TaskFlow** appears reliably in Zotero Settings and cleans up cleanly on disable/shutdown.
+- Fixed `chrome/content/preferences.xhtml` Fluent localization namespace (`<linkset><html:link rel="localization" href="taskflow.ftl"/></linkset>`), added `insertFTLIfNeeded('taskflow.ftl')` fallback in `src/preferences.ts`, restored `#todolist-tag-color-palette` ID for custom tag color selection, and corrected `<html:strong>` namespace.
+- Aligned settings pane with the 40px subordinate alignment grid (`is-subordinate` class in `src/preferences/uiBinding.ts`), removed scattered inline styles, and added missing styles for color dots, custom tag badges, warning buttons, and disabled rows.
+- Refined ItemPane (`src/itemPane/domView.ts`), workbench, Kanban, and sidebar visuals (`variables.css`, `redesign.css`) to match Zotero 10 native Light & Dark desktop aesthetics.
+- Added architecture guard checks for `PreferencePanes` lifecycle, `preferences.xhtml` localization/palette IDs, and FTL version synchronicity, plus end-to-end regression tests.
+
 ## 17.0.0 - 2026-11-13
 
 ### Engineering, Type Safety & Lifecycle Reliability

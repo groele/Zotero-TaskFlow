@@ -1,4 +1,4 @@
-import { ADDON_ID } from '../config';
+import { ADDON_ID, CHROME_ROOT } from '../config';
 import { TaskFlowLiterature } from './literature';
 import { addAbortableListener, createScopedController, linkParentSignal } from '../lifecycle';
 import type { ZoteroItemLike } from '../types/models';
@@ -245,5 +245,59 @@ export class TaskFlowWindowMenus extends TaskFlowLiterature {
     if (doc.getElementById('reader-toolbar') || doc.querySelector?.('.reader')) return true;
     const href = String(win.location?.href || '');
     return href.includes('reader');
+  }
+
+  async registerPreferencePane(): Promise<void> {
+    if (this._preferencePaneID || this._shuttingDown) return;
+    if (!Zotero.PreferencePanes || typeof Zotero.PreferencePanes.register !== 'function') return;
+    try {
+      const prefSrc = this.rootURI
+        ? `${this.rootURI}chrome/content/preferences.xhtml`
+        : `${CHROME_ROOT}preferences.xhtml`;
+      const prefScript = this.rootURI
+        ? `${this.rootURI}chrome/content/scripts/preferences.js`
+        : `${CHROME_ROOT}scripts/preferences.js`;
+      const prefCss = this.rootURI
+        ? `${this.rootURI}chrome/content/assets/preferences.css`
+        : `${CHROME_ROOT}assets/preferences.css`;
+      const prefIcon = this.rootURI
+        ? `${this.rootURI}chrome/content/icons/taskflow.svg`
+        : `${CHROME_ROOT}icons/taskflow.svg`;
+
+      const paneID = await Zotero.PreferencePanes.register({
+        pluginID: ADDON_ID,
+        id: 'todolist-preferences-pane',
+        src: prefSrc,
+        label: 'Zotero TaskFlow',
+        image: prefIcon,
+        scripts: [prefScript],
+        stylesheets: [prefCss],
+        defaultXUL: true
+      });
+      if (this._shuttingDown) {
+        if (paneID && typeof Zotero.PreferencePanes.unregister === 'function') {
+          try {
+            Zotero.PreferencePanes.unregister(paneID);
+          } catch (_) {}
+        }
+        return;
+      }
+      this._preferencePaneID = paneID || 'todolist-preferences-pane';
+    } catch (prefErr) {
+      Zotero.logError?.('[TaskFlow] PreferencePanes registration failed: ' + prefErr);
+    }
+  }
+
+  unregisterPreferencePane(): void {
+    if (!this._preferencePaneID) return;
+    const paneID = this._preferencePaneID;
+    this._preferencePaneID = null;
+    if (Zotero.PreferencePanes && typeof Zotero.PreferencePanes.unregister === 'function') {
+      try {
+        Zotero.PreferencePanes.unregister(paneID);
+      } catch (prefErr) {
+        Zotero.logError?.('[TaskFlow] PreferencePanes unregister failed: ' + prefErr);
+      }
+    }
   }
 }

@@ -4,8 +4,17 @@
   "capturedAt": "2026-11-06",
   "debtCleared": true,
   "note": "Known §5.9 debt. Listed files may stay at or below the recorded line count, but must never grow; any other source file above 360 lines fails the guard. Remove an entry only after splitting that module below 360 lines. Every entry must still exist and must still exceed the ceiling - stale entries are rejected by the baseline integrity test.",
-  "lastReleasedVersion": "17.0.0",
+  "lastReleasedVersion": "17.0.1",
   "splitHistory": [
+    {
+      "version": "17.0.1",
+      "date": "2026-11-29",
+      "resolved": [
+        "Restored Zotero.PreferencePanes.register/unregister lifecycle in host runtime and fixed preferences.xhtml <linkset><html:link> Fluent localization and color palette binding",
+        "Refined settings pane 40px subordinate alignment grid, removed inline styles, and unified ItemPane/workbench/Kanban/sidebar aesthetics with Zotero 10 native Light & Dark palettes",
+        "Added architecture guard checks for PreferencePanes lifecycle, preferences.xhtml localization/palette, and FTL version synchronicity"
+      ]
+    },
     {
       "version": "17.0.0",
       "date": "2026-11-13",

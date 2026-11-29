@@ -194,6 +194,9 @@ export class TaskFlowHost extends TaskFlowWindow {
       }
     }
 
+    // Register Zotero Preference Pane
+    await this.registerPreferencePane();
+
     // Register ItemPane Section (Literature details inspector panel)
     this.registerItemPaneSection();
 
@@ -318,6 +321,7 @@ export class TaskFlowHost extends TaskFlowWindow {
         this.itemPaneSectionID = null;
       } catch (_) {}
     }
+    this.unregisterPreferencePane();
 
     this._initialized = false;
     this._integrationRegistered = false;

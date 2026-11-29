@@ -27,6 +27,7 @@ export class TaskFlowBase {
   _readerInitHook: unknown = null;
   _shuttingDown: boolean = false;
   _menuManagerId: unknown = null;
+  _preferencePaneID: string | null = null;
   _diagnosticRecords: Array<Record<string, unknown>> | null = null;
   _diagnosticQueue: Promise<void> | null = null;
   itemPaneSectionID: string | number | null = null;

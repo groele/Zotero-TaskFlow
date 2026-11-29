@@ -87,6 +87,10 @@ interface ZoteroGlobal {
     registerSection?: (config: Record<string, unknown>) => unknown;
     unregisterSection?: (id: unknown) => void;
   };
+  PreferencePanes?: {
+    register?: (config: Record<string, unknown>) => Promise<string> | string;
+    unregister?: (id: string) => void;
+  };
   ProgressWindow?: new (opts: { closeOnClick?: boolean }) => ZoteroProgressWindowInstance;
   Utilities?: {
     Internal?: {

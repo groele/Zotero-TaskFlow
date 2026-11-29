@@ -37,6 +37,10 @@ export const TaskFlow_Preferences = {
       pane._taskflowInited = true;
     }
 
+    try {
+      targetWin?.MozXULElement?.insertFTLIfNeeded?.('taskflow.ftl');
+    } catch (_) {}
+
     fallbackController?.abort();
     fallbackController = null;
 

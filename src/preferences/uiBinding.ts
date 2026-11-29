@@ -5,10 +5,12 @@
 import { addAbortableListener, createScopedController, linkParentSignal } from '../lifecycle';
 import { DEFAULTS, FIELDS, getPref, setPref, setPrefs } from './model';
 import type { FieldItem } from './model';
-import { setStatusL10n, updateDependencies } from './dependencies';
+import { DEPENDENCY_RULES, setStatusL10n, updateDependencies } from './dependencies';
 import { renderCustomTagsManager } from './tagsBinding';
 
 export const HTML = 'http://www.w3.org/1999/xhtml';
+
+const SUBORDINATE_KEYS = new Set<string>(Object.values(DEPENDENCY_RULES).flat());
 
 const containerControllers = new WeakMap<Element, AbortController>();
 
@@ -63,8 +65,8 @@ export async function saveControl(doc: Document, key: string, control: PrefContr
     reportOperationError(doc.defaultView?.Zotero, doc, '保存设置', error);
   } finally {
     control.disabled = false;
-    if (control instanceof HTMLInputElement && control.type === 'checkbox') {
-      control.checked = Boolean(getPref(key));
+    if ('type' in control && control.type === 'checkbox') {
+      (control as HTMLInputElement).checked = Boolean(getPref(key));
     } else {
       control.value = String(getPref(key));
     }
@@ -85,10 +87,11 @@ export function renderGroup(
 
   for (const [key, labelText, type, options] of items) {
     const currentVal = getPref(key);
+    const isSubordinate = SUBORDINATE_KEYS.has(key);
 
     if (type === 'check') {
       const row = doc.createElementNS(HTML, 'label');
-      row.className = 'todolist-check-row';
+      row.className = isSubordinate ? 'todolist-check-row is-subordinate' : 'todolist-check-row';
 
       const input = doc.createElementNS(HTML, 'input') as HTMLInputElement;
       input.type = 'checkbox';
@@ -115,7 +118,7 @@ export function renderGroup(
       container.appendChild(row);
     } else if (type === 'select') {
       const row = doc.createElementNS(HTML, 'div');
-      row.className = 'todolist-control-row';
+      row.className = isSubordinate ? 'todolist-control-row is-subordinate' : 'todolist-control-row';
 
       const label = doc.createElementNS(HTML, 'label') as HTMLLabelElement;
       label.className = 'todolist-control-label';
@@ -152,7 +155,7 @@ export function renderGroup(
       container.appendChild(row);
     } else if (type === 'text' || type === 'time') {
       const row = doc.createElementNS(HTML, 'div');
-      row.className = 'todolist-control-row';
+      row.className = isSubordinate ? 'todolist-control-row is-subordinate' : 'todolist-control-row';
 
       const label = doc.createElementNS(HTML, 'label') as HTMLLabelElement;
       label.className = 'todolist-control-label';
