@@ -60,18 +60,18 @@ textarea:focus-visible,
 }
 
 /* ==========================================================================
-   2. Desktop Left Sidebar (Integrated with Zotero Collection Tree Aesthetics)
+   2. Desktop Left Sidebar (Zotero 10-12 Collection Tree & TabFlow Aesthetic)
    ========================================================================== */
 .app-layout {
   background-color: var(--bg);
 }
 
 .sidebar {
-  width: 64px;
+  width: 60px;
   background: var(--surface-subtle) !important;
   border-right: 1px solid var(--border) !important;
   box-shadow: none !important;
-  padding: 14px 8px 12px !important;
+  padding: 12px 8px 10px !important;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -80,39 +80,43 @@ textarea:focus-visible,
 
 .sidebar-header {
   width: 100%;
+  min-height: 28px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px !important;
-  padding: 0 4px;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 12px !important;
+  padding: 0 2px;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .sidebar-logo {
-  width: 24px !important;
-  height: 24px !important;
+  width: 22px !important;
+  height: 22px !important;
   display: block;
   filter: none !important;
+  flex-shrink: 0;
 }
 
 .sidebar-title {
   font-family: var(--font-family) !important;
-  font-size: var(--font-size-md) !important;
+  font-size: 14px !important;
   font-weight: 600 !important;
   color: var(--text) !important;
   background: none !important;
   -webkit-background-clip: unset !important;
   -webkit-text-fill-color: currentColor !important;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
 }
 
 .sidebar-toggle {
-  width: 24px;
+  width: 22px;
   height: 24px;
   display: inline-flex;
   align-items: center;
@@ -120,42 +124,44 @@ textarea:focus-visible,
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
 .sidebar-toggle:hover {
   background: var(--surface-hover);
+  border-color: var(--border);
   color: var(--text);
 }
 
 .sidebar-toggle svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 /* Add Task Button */
 .sidebar-add-btn {
   width: 40px !important;
-  height: 40px !important;
+  height: 34px !important;
   border-radius: var(--radius-md) !important;
   background: var(--primary-solid) !important;
   color: #ffffff !important;
-  box-shadow: var(--shadow-sm) !important;
+  box-shadow: var(--shadow-xs) !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: none;
+  border: 1px solid color-mix(in srgb, #000000 10%, transparent);
   cursor: pointer;
-  margin-bottom: 16px !important;
+  margin-bottom: 12px !important;
   transition: background-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .sidebar-add-btn:hover {
   background: var(--primary-dark) !important;
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md) !important;
+  transform: translateY(-0.5px);
+  box-shadow: var(--shadow-sm) !important;
 }
 
 .sidebar-add-btn:active {
@@ -163,23 +169,24 @@ textarea:focus-visible,
 }
 
 .sidebar-add-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
   fill: currentColor;
+  flex-shrink: 0;
 }
 
 .sidebar-divider {
   width: 28px !important;
   height: 1px !important;
   background-color: var(--border) !important;
-  margin: 6px 0 14px !important;
+  margin: 4px 0 10px !important;
   border: none;
 }
 
 /* Sidebar Menu Navigation */
 .sidebar-section {
   width: 100%;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .sidebar-menu {
@@ -191,8 +198,8 @@ textarea:focus-visible,
 
 .sidebar-menu-btn,
 .sidebar .sidebar-menu-btn.tab {
-  width: 44px !important;
-  height: 38px !important;
+  width: 42px !important;
+  height: 34px !important;
   margin: 0 auto !important;
   padding: 0 !important;
   border-radius: var(--radius-md) !important;
@@ -201,24 +208,33 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  border: none;
+  border: 1px solid transparent !important;
   cursor: pointer;
   position: relative;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
   box-shadow: none !important;
 }
 
+.sidebar-menu-btn-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+}
+
 .sidebar-menu-icon {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .sidebar-menu-icon svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   color: inherit;
   transition: color var(--transition-fast);
 }
@@ -232,9 +248,22 @@ textarea:focus-visible,
 .sidebar-menu-btn.active,
 .sidebar .sidebar-menu-btn.tab.active {
   background: var(--primary-bg) !important;
+  border-color: var(--primary-border) !important;
   color: var(--primary) !important;
   font-weight: 600 !important;
   box-shadow: none !important;
+}
+
+.sidebar-menu-btn.active::before,
+.sidebar .sidebar-menu-btn.tab.active::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--primary);
 }
 
 .sidebar-menu-btn.active .sidebar-menu-icon svg,
@@ -245,16 +274,17 @@ textarea:focus-visible,
 /* Sidebar Filter Badge / Dots */
 .sidebar-filter-count {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 5px;
+  right: 5px;
   width: 6px;
   height: 6px;
   padding: 0;
   border-radius: var(--radius-full);
   background: var(--primary-solid);
+  box-shadow: 0 0 0 1.5px var(--surface-subtle);
   opacity: 0;
   transform: scale(0.6);
-  transition: all var(--transition-fast);
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .sidebar-filter-count.has-count {
@@ -269,14 +299,26 @@ textarea:focus-visible,
 /* Sidebar Expanded State (Desktop) */
 @media (min-width: 769px) {
   .app-layout.sidebar-expanded .sidebar {
-    width: 216px !important;
+    width: 220px !important;
     align-items: stretch !important;
-    padding: 14px 12px 12px !important;
+    padding: 12px 10px 10px !important;
   }
 
   .app-layout.sidebar-expanded .sidebar-header {
+    justify-content: space-between;
     padding: 0 4px;
-    margin-bottom: 14px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .app-layout.sidebar-expanded .sidebar-logo {
+    width: 22px !important;
+    height: 22px !important;
+  }
+
+  .app-layout.sidebar-expanded .sidebar-toggle {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
   }
 
   .app-layout.sidebar-expanded .sidebar-title {
@@ -286,25 +328,40 @@ textarea:focus-visible,
     margin: 0 !important;
     overflow: visible !important;
     clip: auto !important;
-    font-size: 15px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+
+  .app-layout.sidebar-expanded .sidebar-section-title {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 0 4px !important;
+    padding: 0 8px !important;
+    overflow: visible !important;
+    clip: auto !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    color: var(--text-muted) !important;
+    letter-spacing: 0.03em;
   }
 
   .app-layout.sidebar-expanded .sidebar-add-btn {
     width: 100% !important;
-    height: 36px !important;
+    height: 34px !important;
     border-radius: var(--radius-md) !important;
-    padding: 0 12px !important;
-    gap: 8px !important;
-    font-size: var(--font-size-md) !important;
-    font-weight: 500 !important;
+    padding: 0 10px !important;
+    gap: 6px !important;
+    font-size: 12.5px !important;
+    font-weight: 550 !important;
   }
 
   .app-layout.sidebar-expanded .sidebar-menu-btn,
   .app-layout.sidebar-expanded .sidebar .sidebar-menu-btn.tab {
     width: 100% !important;
-    height: 34px !important;
-    padding: 0 10px !important;
-    justify-content: flex-start !important;
+    height: 32px !important;
+    padding: 0 9px !important;
+    justify-content: space-between !important;
     border-radius: var(--radius-md) !important;
   }
 
@@ -312,7 +369,8 @@ textarea:focus-visible,
     flex: 1;
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: flex-start;
+    gap: 8px;
     min-width: 0;
   }
 
@@ -325,7 +383,8 @@ textarea:focus-visible,
     text-overflow: ellipsis !important;
     white-space: nowrap !important;
     clip: auto !important;
-    font-size: 13px;
+    font-size: 12.5px;
+    font-weight: 500;
     opacity: 1 !important;
     transform: translateX(0) !important;
     animation: sidebarTextFadeIn var(--motion-normal) var(--ease-spring) both;
@@ -334,7 +393,7 @@ textarea:focus-visible,
   @keyframes sidebarTextFadeIn {
     0% {
       opacity: 0;
-      transform: translateX(-6px);
+      transform: translateX(-4px);
     }
     100% {
       opacity: 1;
@@ -345,20 +404,25 @@ textarea:focus-visible,
   .app-layout.sidebar-expanded .sidebar-filter-count {
     position: static !important;
     width: auto !important;
+    min-width: 18px;
     height: auto !important;
-    padding: 1px 7px !important;
+    padding: 1px 6px !important;
     border-radius: var(--radius-full) !important;
     font-size: 11px !important;
-    font-weight: 500 !important;
+    font-weight: 550 !important;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
     line-height: 1.3 !important;
-    background: var(--border-light) !important;
-    color: var(--text-secondary) !important;
+    background: transparent !important;
+    color: var(--text-muted) !important;
     box-shadow: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 
   .app-layout.sidebar-expanded .sidebar-filter-count.has-count {
-    background: var(--surface-hover) !important;
-    color: var(--text) !important;
+    background: var(--border-light) !important;
+    color: var(--text-secondary) !important;
   }
 
   .app-layout.sidebar-expanded .sidebar-filter-count.has-overdue {
@@ -367,12 +431,25 @@ textarea:focus-visible,
   }
 
   .app-layout.sidebar-expanded .sidebar .tab.active .sidebar-filter-count:not(.has-overdue) {
-    background: var(--primary-bg) !important;
+    background: color-mix(in srgb, var(--primary) 16%, transparent) !important;
     color: var(--primary) !important;
   }
 
   .app-layout.sidebar-expanded .sidebar-divider {
     width: 100% !important;
+    margin: 4px 0 8px !important;
+  }
+
+  .app-layout.sidebar-expanded .sidebar-footer {
+    flex-direction: row !important;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .app-layout.sidebar-expanded .sidebar-footer .btn-icon {
+    flex: 1;
+    width: auto !important;
+    height: 32px !important;
   }
 }
 
@@ -383,22 +460,23 @@ textarea:focus-visible,
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid var(--border) !important;
   gap: 4px;
 }
 
 .sidebar-footer .btn-icon {
-  width: 34px !important;
-  height: 34px !important;
+  width: 38px !important;
+  height: 32px !important;
   border-radius: var(--radius-md) !important;
   color: var(--text-secondary) !important;
   background: transparent !important;
-  border: none !important;
+  border: 1px solid transparent !important;
 }
 
 .sidebar-footer .btn-icon:hover {
   background: var(--surface-hover) !important;
+  border-color: var(--border) !important;
   color: var(--text) !important;
 }
 
@@ -2224,21 +2302,21 @@ textarea:focus-visible,
    10. Compact Sidepanel (Zotero Subwindow / Reader Companion View)
    ========================================================================== */
 .header {
-  min-height: 48px !important;
-  padding: 0 14px !important;
-  background: var(--surface) !important;
+  min-height: 44px !important;
+  padding: 0 12px !important;
+  background: var(--surface-subtle) !important;
   border-bottom: 1px solid var(--border) !important;
 }
 
 .header h1 {
   font-family: var(--font-family) !important;
-  font-size: 15px !important;
+  font-size: 14px !important;
   font-weight: 600 !important;
   color: var(--text) !important;
   background: none !important;
   -webkit-background-clip: unset !important;
   -webkit-text-fill-color: currentColor !important;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
 }
 
 .logo {
@@ -2248,20 +2326,22 @@ textarea:focus-visible,
 }
 
 .header-right .btn-icon {
-  width: 30px !important;
-  height: 30px !important;
+  width: 28px !important;
+  height: 28px !important;
   border-radius: var(--radius-sm) !important;
+  border: 1px solid transparent !important;
   color: var(--text-secondary) !important;
 }
 
 .header-right .btn-icon:hover {
   background: var(--surface-hover) !important;
+  border-color: var(--border) !important;
   color: var(--text) !important;
   transform: none !important;
 }
 
 .toolbar {
-  padding: 8px 12px !important;
+  padding: 7px 12px !important;
   background: var(--surface) !important;
   border-bottom: 1px solid var(--border) !important;
   gap: 6px !important;
@@ -2272,9 +2352,10 @@ textarea:focus-visible,
   background: var(--bg) !important;
 }
 
+body > .filter-tabs,
 .main-content-layout .filter-tabs {
   padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
-  background: var(--surface) !important;
+  background: var(--surface-subtle) !important;
   border-top: 1px solid var(--border) !important;
   gap: 3px !important;
 }
@@ -2287,20 +2368,26 @@ textarea:focus-visible,
   gap: 2px !important;
 }
 
-.filter-tabs .tab {
-  padding: 6px 8px !important;
+body > .filter-tabs .tab,
+.main-content-layout .filter-tabs .tab {
+  padding: 5px 8px !important;
   border-radius: var(--radius-sm) !important;
+  border: 1px solid transparent !important;
   font-size: 11.5px !important;
+  font-weight: 500 !important;
   color: var(--text-secondary) !important;
 }
 
-.filter-tabs .tab:hover {
+body > .filter-tabs .tab:hover,
+.main-content-layout .filter-tabs .tab:hover {
   background: var(--surface-hover) !important;
   color: var(--text) !important;
 }
 
-.filter-tabs .tab.active {
+body > .filter-tabs .tab.active,
+.main-content-layout .filter-tabs .tab.active {
   background: var(--primary-bg) !important;
+  border-color: var(--primary-border) !important;
   color: var(--primary) !important;
   font-weight: 600 !important;
 }
@@ -2347,16 +2434,22 @@ textarea:focus-visible,
 
   .sidebar .sidebar-add-btn {
     width: 100% !important;
-    height: 36px !important;
+    height: 34px !important;
     gap: 8px;
-    font-size: var(--font-size-md);
+    font-size: 12.5px;
   }
 
   .sidebar .sidebar-menu-btn,
   .sidebar .sidebar-menu-btn.tab {
     width: 100% !important;
+    height: 34px !important;
     padding: 0 10px !important;
+    justify-content: space-between !important;
+  }
+
+  .sidebar .sidebar-menu-btn-content {
     justify-content: flex-start;
+    gap: 8px;
   }
 
   .sidebar .sidebar-filter-count {

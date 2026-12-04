@@ -1,5 +1,11 @@
 # Changelog
 
+## 17.1.1 - 2026-12-04
+
+### Sidebar UI & Visual Harmony Polish
+- **Zotero Native ItemPane Sidebar (`src/itemPane/styles.ts`, `domView.ts`, `quickAdd.ts`, `scheduler.ts`)**: Harmonized with Zotero 10–12 native `--material-background`, `--material-panedivider`, `--fill-primary/secondary`, and `--accent-blue` tokens; compact typography (`12.5px`), clean priority left-accent bar on high-priority items, subtle green-tinted added badge state, refined reschedule pill tray, and cohesive action toolbar grid.
+- **Workspace Left Navigation Sidebar & Companion Sidepanel (`chrome/content/css/redesign.css`, `chrome/content/index.html`)**: Unified `60px` collapsed rail and `220px` expanded drawer proportions matching Zotero's collection tree & Zotero TabFlow's vertical sidebar, added `3px` left active indicator bars, revealed section headers when expanded, aligned tabular count pills & horizontal expanded footer toolbar, and aligned `body > .filter-tabs` styling in `sidepanel.html`.
+
 ## 17.1.0 - 2026-12-04
 
 ### Architecture, Performance, UX & Deep Zotero Integration

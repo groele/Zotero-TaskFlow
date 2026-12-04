@@ -217,4 +217,14 @@ test('Host zoteroContext service provides hierarchy collections, QuickCopy citat
   subInput.value = 'Verify theorem 2';
   subInput.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await waitFor(() => native.disk().tasks[0].subtasks.some(s => s.title === 'Verify theorem 2'));
+
+  // Harmonized Zotero 10-12 native sidebar tokens & structured layout metrics
+  const paneStyle = doc.getElementById('todolist-itempane-styles')?.textContent || '';
+  assert.match(paneStyle, /--material-background/);
+  assert.match(paneStyle, /--material-panedivider/);
+  assert.match(paneStyle, /--accent-blue/);
+  assert.ok(body.querySelector('.td-header-metrics'));
+  const taskCard = body.querySelector('.td-task-card');
+  assert.ok(taskCard?.classList.contains('is-prio-medium'));
+  assert.equal(taskCard?.dataset.prio, 'medium');
 });

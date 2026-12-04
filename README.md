@@ -6,11 +6,11 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-[![当前版本](https://img.shields.io/badge/version-17.1.0-245ac7?style=flat-square)](https://github.com/groele/Zotero-TaskFlow/releases/tag/v17.1.0)
+[![当前版本](https://img.shields.io/badge/version-17.1.1-245ac7?style=flat-square)](https://github.com/groele/Zotero-TaskFlow/releases/tag/v17.1.1)
 [![兼容范围](https://img.shields.io/badge/Zotero-10.0%20至%2012.*-059669?style=flat-square)](https://github.com/groele/Zotero-TaskFlow)
 [![开源协议](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 [![本地私有](https://img.shields.io/badge/storage-100%25%20Local%20Privacy-success?style=flat-square)](https://github.com/groele/Zotero-TaskFlow)
-[![发布下载](https://img.shields.io/badge/download-XPI%20Release-blue?style=flat-square)](https://github.com/groele/Zotero-TaskFlow/releases/download/v17.1.0/zotero-taskflow-17.1.0.xpi)
+[![发布下载](https://img.shields.io/badge/download-XPI%20Release-blue?style=flat-square)](https://github.com/groele/Zotero-TaskFlow/releases/download/v17.1.1/zotero-taskflow-17.1.1.xpi)
 
 [核心亮点](#highlights) · [快捷键速查](#shortcuts) · [快速开始](#quick-start) · [多维研读视图](#views) · [学术研读模板体系](#academic-templates) · [Zotero 深度联动](#integration) · [设置与使用偏好](#settings) · [数据存储与备份](#data) · [常见问题 FAQ](#troubleshooting) · [安装与更新](#installation) · [Zotero Flow 系列生态](#series) · [许可证与说明](#license)
 

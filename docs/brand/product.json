@@ -16,7 +16,7 @@
   "githubDescription": "Turn literature reading into trackable tasks and plans. Part of Zotero Flow.",
   "repository": "https://github.com/groele/Zotero-TaskFlow",
   "addonID": "taskflow@groele.org",
-  "version": "17.1.0",
+  "version": "17.1.1",
   "releaseStatus": "released",
   "license": "MIT"
 }

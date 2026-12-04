@@ -4,8 +4,16 @@
   "capturedAt": "2026-11-06",
   "debtCleared": true,
   "note": "Known §5.9 debt. Listed files may stay at or below the recorded line count, but must never grow; any other source file above 360 lines fails the guard. Remove an entry only after splitting that module below 360 lines. Every entry must still exist and must still exceed the ceiling - stale entries are rejected by the baseline integrity test.",
-  "lastReleasedVersion": "17.1.0",
+  "lastReleasedVersion": "17.1.1",
   "splitHistory": [
+    {
+      "version": "17.1.1",
+      "date": "2026-12-04",
+      "resolved": [
+        "Extracted ItemPane styles to src/itemPane/styles.ts using Zotero 10-12 native material/fill/accent tokens and clean light-dark semantics",
+        "Refined workspace left sidebar and companion sidepanel visual harmony (60px/220px rail proportions, left accent selection bars, expanded section titles, tabular filter counters, and clean inline base stylesheet alignment)"
+      ]
+    },
     {
       "version": "17.1.0",
       "date": "2026-12-04",

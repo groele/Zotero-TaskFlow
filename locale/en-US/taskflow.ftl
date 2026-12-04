@@ -168,11 +168,11 @@ taskflow-pref-release-info-footer =
     .aria-label = Release Information
 taskflow-pref-release-title = Release Information
 taskflow-pref-release-notes-label = Release Notes
-taskflow-pref-release-notes-content = Updated to v17.1.0: overhauled workbench UI and rendering performance (incremental DOM reuse, natural-language quick parser, Ctrl+K command palette, Eisenhower matrix, literature-grouped view, SVG analytics & weekly report), live Zotero reader/selection context strip, and ItemPane inline timer & subtask creation.
+taskflow-pref-release-notes-content = Updated to v17.1.1: refined Zotero ItemPane and workspace/companion sidebar UI to match Zotero 10-12 native material tokens, active left indicator bars, spacing rhythm, and Zotero Flow suite sidebar consistency.
 taskflow-pref-build-date-label = Build Date
 taskflow-pref-build-date-value = 2026-12-04
 taskflow-pref-package-download-label = Package Download
-taskflow-pref-package-download-link = Download TaskFlow v17.1.0
+taskflow-pref-package-download-link = Download TaskFlow v17.1.1
 taskflow-pref-repository-label = Source Repository
 taskflow-pref-repository-link = GitHub Repository
 

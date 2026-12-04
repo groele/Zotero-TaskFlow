@@ -74,14 +74,13 @@ export function renderQuickAddSection(
   const addReadingBtn = createEl(
     doc,
     'button',
-    'td-add-reading',
+    `td-add-reading${existingReadingTask ? ' is-added' : ''}`,
     existingReadingTask ? '已加入论文研读' : '＋ 添加到论文研读'
   ) as HTMLButtonElement;
   addReadingBtn.type = 'button';
   addReadingBtn.title = `为当前文献创建论文研读待办，默认 ${LiteratureWorkflow.days(host.getPref('defaultDueDays', 7))} 天后截止`;
   addReadingBtn.setAttribute('aria-label', '添加到论文研读');
   addReadingBtn.disabled = Boolean(existingReadingTask || state?.saving);
-  if (addReadingBtn.disabled) addReadingBtn.style.opacity = '0.65';
   const addHint = createEl(
     doc,
     'div',

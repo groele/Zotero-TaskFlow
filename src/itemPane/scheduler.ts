@@ -161,14 +161,15 @@ export function renderTaskList(
   const showSubtasks = Boolean(host.getPref('itemPaneShowSubtasks', true));
 
   for (const t of tasks) {
-    const taskCard = createEl(doc, 'div', `td-task-card ${t.completed ? 'is-completed' : ''}`);
+    const prio = t.priority || 'medium';
+    const taskCard = createEl(doc, 'div', `td-task-card is-prio-${prio}${t.completed ? ' is-completed' : ''}`);
     taskCard.dataset.taskId = t.id;
+    taskCard.dataset.prio = prio;
     makeTaskCardDraggable(taskCard, t, host, state, signal);
     attachTaskCardContextMenu(taskCard, t, host, state, signal);
 
     const row = createEl(doc, 'div', 'td-task-row');
 
-    const prio = t.priority || 'medium';
     const prioDot = createEl(doc, 'span', `td-prio-dot td-prio-${prio}`);
     const prioLabel = prio === 'high' ? '高' : prio === 'low' ? '低' : '中';
     prioDot.title = `优先级: ${prioLabel}`;
