@@ -236,14 +236,25 @@ export class TaskFlowStoragePersistence extends TaskFlowBase {
     for (const id of new Set([...previous.keys(), ...current.keys()])) {
       const oldTask = previous.get(id);
       const newTask = current.get(id);
-      if (JSON.stringify(oldTask) === JSON.stringify(newTask)) continue;
+      if (oldTask === newTask) continue;
+      if (oldTask && newTask) {
+        let same = true;
+        const keys = new Set([...Object.keys(oldTask), ...Object.keys(newTask)]);
+        for (const k of keys) {
+          if (oldTask[k] === newTask[k]) continue;
+          if (typeof oldTask[k] === 'object' && typeof newTask[k] === 'object' && JSON.stringify(oldTask[k]) === JSON.stringify(newTask[k])) continue;
+          same = false;
+          break;
+        }
+        if (same) continue;
+      }
       for (const task of [oldTask, newTask]) {
         if (!task?.zoteroItemKey) continue;
         const key = String(task.zoteroLibraryID || userLib) + ':' + task.zoteroItemKey;
         const onlySubtasks =
           oldTask &&
           newTask &&
-          JSON.stringify({ ...oldTask, subtasks: null }) === JSON.stringify({ ...newTask, subtasks: null });
+          Object.keys(oldTask).every((k) => k === 'subtasks' || oldTask[k] === newTask[k] || JSON.stringify(oldTask[k]) === JSON.stringify(newTask[k]));
         affected.set(key, {
           task,
           syncNote: Boolean(

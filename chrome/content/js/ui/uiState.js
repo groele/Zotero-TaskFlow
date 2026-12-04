@@ -42,6 +42,12 @@ const UIState = {
     if (!batchBar) return;
 
     const count = TaskManager.getSelectedCount();
+    const selectBtn = document.getElementById('btn-toggle-select');
+    if (selectBtn) {
+      const active = TaskManager.isSelectionMode();
+      selectBtn.classList.toggle('active', active);
+      selectBtn.setAttribute('aria-pressed', String(active));
+    }
     if (count > 0) {
       batchBar.classList.add('show');
       const info = batchBar.querySelector('.batch-info');
@@ -51,6 +57,155 @@ const UIState = {
     } else {
       batchBar.classList.remove('show');
     }
+  },
+
+  toggleSelectionMode() {
+    const next = !TaskManager.isSelectionMode();
+    TaskManager.setSelectionMode(next);
+    this.updateBatchBar();
+    this.render();
+    this.showToast(next ? '已进入多选模式：点击卡片选择任务，按 Esc 退出' : '已退出多选模式');
+  },
+
+  toggleGroupByLiterature() {
+    this.groupByLiterature = !this.groupByLiterature;
+    const btn = document.getElementById('btn-group-literature');
+    if (btn) {
+      btn.classList.toggle('active', this.groupByLiterature);
+      btn.setAttribute('aria-pressed', String(this.groupByLiterature));
+    }
+    if (this.currentView !== 'list') {
+      this.switchView('list');
+    } else {
+      this.render();
+    }
+    this.showToast(this.groupByLiterature ? '已切换：按关联 Zotero 文献聚合' : '已切换：标准时间分组列表');
+  },
+
+  updateActiveFocusPill() {
+    const pill = document.getElementById('active-focus-pill');
+    if (!pill || typeof TimeTracking === 'undefined') return;
+    const activeEntries = Object.entries(TimeTracking.activeTimers || {});
+    if (!activeEntries.length) {
+      pill.classList.add('hidden');
+      pill.dataset.taskId = '';
+      return;
+    }
+    const [taskId] = activeEntries[0];
+    const task = TaskManager.getTaskById?.(taskId);
+    const elapsed = TimeTracking.formatDurationShort(TimeTracking.getElapsedTime(taskId));
+    pill.dataset.taskId = taskId;
+    pill.innerHTML = `<span class="focus-pulse-dot"></span><span class="focus-pill-title">${Utils.escapeHtml((task?.title || '专注计时').slice(0, 14))}</span><span class="focus-pill-time">${elapsed}</span>`;
+    pill.classList.remove('hidden');
+  },
+
+  startLiveTimerTicker() {
+    if (this._liveTimerInterval) return;
+    const tick = () => {
+      if (typeof TimeTracking === 'undefined') return;
+      this.updateActiveFocusPill();
+      const els = document.querySelectorAll('[data-live-timer]');
+      els.forEach(el => {
+        const id = el.dataset.liveTimer;
+        if (id && TimeTracking.isTimerRunning(id)) {
+          el.textContent = `⏱ ${TimeTracking.formatDurationShort(TimeTracking.getElapsedTime(id))}`;
+        }
+      });
+    };
+    this._liveTimerInterval = setInterval(tick, 1000);
+    window.addEventListener('unload', () => {
+      if (this._liveTimerInterval) {
+        clearInterval(this._liveTimerInterval);
+        this._liveTimerInterval = null;
+      }
+    }, { once: true });
+    tick();
+  },
+
+  updateZoteroContextBar(context) {
+    const bar = document.getElementById('zotero-context-bar');
+    if (!bar) return;
+    this._latestZoteroContext = context || null;
+    if (!context || !context.item) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    const { item, isReader, pageNum, taskSummary } = context;
+    const metaText = [item.authors, item.year, item.publication].filter(Boolean).join(' · ');
+    const badgeCount = taskSummary?.total
+      ? `<span class="zotero-ctx-count">${taskSummary.completed}/${taskSummary.total} 已完成</span>`
+      : `<span class="zotero-ctx-count is-empty">暂无待办</span>`;
+    const pagePill = isReader && pageNum ? `<span class="zotero-ctx-page">P.${pageNum}</span>` : '';
+    const isFilteringThis = typeof TaskManager !== 'undefined' && TaskManager.getLiteratureFilter?.() === item.key;
+
+    bar.classList.remove('hidden');
+    bar.innerHTML = `
+      <div class="zotero-ctx-info">
+        <span class="zotero-ctx-badge">${isReader ? '📖 正在阅读' : '📄 当前选中'}</span>
+        <span class="zotero-ctx-title" title="${Utils.escapeHtml(item.title)}">${Utils.escapeHtml(item.title)}</span>
+        ${pagePill}
+        ${metaText ? `<span class="zotero-ctx-meta">${Utils.escapeHtml(metaText)}</span>` : ''}
+        ${badgeCount}
+      </div>
+      <div class="zotero-ctx-actions">
+        <button type="button" class="zotero-ctx-btn primary" data-ctx-action="quick-add" title="为当前文献创建研读待办">＋ 建待办</button>
+        ${isReader ? `<button type="button" class="zotero-ctx-btn" data-ctx-action="reader-pin" title="抓取当前 PDF 页码与选区摘录创建待办">📌 记当前 P.${pageNum || 1}</button>` : ''}
+        <button type="button" class="zotero-ctx-btn ${isFilteringThis ? 'active' : ''}" data-ctx-action="filter-item" title="只看当前文献关联的待办">${isFilteringThis ? '✕ 取消筛选' : '🔍 只看此篇'}</button>
+      </div>
+    `;
+  },
+
+  async quickCreateFromActiveContext() {
+    const ctx = this._latestZoteroContext || (await ZoteroBridge.getActiveContext?.());
+    if (!ctx?.item) {
+      this.showToast('未检测到当前 Zotero 文献，请先在文献库或阅读器中选中条目');
+      return;
+    }
+    const item = ctx.item;
+    Modal.openAdd({
+      title: `研读：${item.title}`,
+      category: '论文研读',
+      dueDate: LiteratureWorkflow.dateAfter(LiteratureWorkflow.days(Storage._zoteroCache?.settings?.defaultDueDays)),
+      tags: item.tags || [],
+      zoteroItemKey: item.key,
+      zoteroLibraryID: item.libraryID,
+      zoteroItemID: item.id,
+      zoteroAutoTitle: true,
+      zoteroLinkStatus: 'active',
+      zoteroItemTitle: item.title,
+      zoteroAuthors: item.authors,
+      zoteroYear: item.year,
+      zoteroPublication: item.publication || '',
+      zoteroUri: item.zoteroUri,
+      zoteroPdfUri: ctx.pdfUri || item.pdfUri,
+      zoteroPage: ctx.pageNum || null,
+      zoteroQuote: ctx.selectedText || '',
+      academicType: 'literature_reading'
+    });
+  },
+
+  async populateZoteroCollections() {
+    const bar = document.getElementById('zotero-collection-bar');
+    const select = document.getElementById('zotero-collection-select');
+    if (!bar || !select || typeof ZoteroBridge === 'undefined' || !ZoteroBridge.isZotero) return;
+    const collections = await ZoteroBridge.getCollections();
+    if (!Array.isArray(collections) || !collections.length) return;
+    this._zoteroCollections = collections;
+    bar.classList.remove('hidden');
+    const current = select.value || '';
+    select.innerHTML = `<option value="">📁 全部 Zotero 文集</option>` +
+      collections.map(c => `<option value="${Utils.escapeHtml(String(c.id))}" data-name="${Utils.escapeHtml(c.name)}">${Utils.escapeHtml(c.path || c.name)} (${c.itemCount || 0})</option>`).join('');
+    select.value = current;
+  },
+
+  updateQuickFilterChips() {
+    const container = document.getElementById('quick-filter-chips');
+    if (!container) return;
+    const active = this.currentAcademicFilter || 'all';
+    container.querySelectorAll('.quick-chip').forEach(chip => {
+      chip.classList.toggle('active', chip.dataset.academic === active);
+    });
   },
 
   // Toggle theme

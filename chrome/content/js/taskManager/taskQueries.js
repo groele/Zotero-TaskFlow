@@ -45,7 +45,11 @@ const TaskQueries = {
 
     // Filter by academic type
     if (filters.academicType && filters.academicType !== 'all') {
-      filtered = filtered.filter(t => t.academicType === filters.academicType);
+      if (filters.academicType === 'linked') {
+        filtered = filtered.filter(t => Boolean(t.zoteroItemKey));
+      } else {
+        filtered = filtered.filter(t => (t.academicType || (t.zoteroItemKey ? 'literature_reading' : 'general')) === filters.academicType);
+      }
     }
 
     // Filter by status
@@ -222,6 +226,93 @@ const TaskQueries = {
       completed,
       percentage: Math.round((completed / total) * 100)
     };
+  },
+
+  // Get tasks organized into 4 Eisenhower matrix quadrants
+  getMatrixTasks(filters = {}) {
+    const tasks = this.getSortedTasks(this.getFilteredTasks({ ...filters, showCompleted: false }), filters.sortOrder || 'dueDate')
+      .filter(t => !t.completed);
+    const soonLimit = new Date();
+    soonLimit.setDate(soonLimit.getDate() + 3);
+    const soonIso = Utils.toDateISO(soonLimit);
+
+    const quadrants = {
+      'do-first': [],
+      schedule: [],
+      delegate: [],
+      later: []
+    };
+
+    for (const task of tasks) {
+      const isUrgent = Boolean(task.dueDate && (Utils.isOverdue(task.dueDate) || task.dueDate <= soonIso));
+      const isImportant = task.priority === 'high' || task.academicType === 'submission' || task.academicType === 'peer_review';
+      if (isImportant && isUrgent) quadrants['do-first'].push(task);
+      else if (isImportant) quadrants.schedule.push(task);
+      else if (isUrgent) quadrants.delegate.push(task);
+      else quadrants.later.push(task);
+    }
+    return quadrants;
+  },
+
+  // Group tasks by linked Zotero literature item
+  getLiteratureGroups(filters = {}) {
+    const tasks = this.getSortedTasks(this.getFilteredTasks(filters), filters.sortOrder || 'dueDate');
+    const groupsMap = new Map();
+    const unlinked = [];
+
+    for (const task of tasks) {
+      if (!task.zoteroItemKey) {
+        unlinked.push(task);
+        continue;
+      }
+      const key = `${task.zoteroLibraryID || 1}:${task.zoteroItemKey}`;
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, {
+          key: task.zoteroItemKey,
+          libraryID: task.zoteroLibraryID || 1,
+          title: task.zoteroItemTitle || task.title,
+          authors: task.zoteroAuthors || '',
+          year: task.zoteroYear || '',
+          publication: task.zoteroPublication || '',
+          zoteroUri: task.zoteroUri || '',
+          pdfUri: task.zoteroPdfUri || '',
+          linkStatus: task.zoteroLinkStatus || 'active',
+          tasks: [],
+          completed: 0,
+          studyMs: 0
+        });
+      }
+      const group = groupsMap.get(key);
+      group.tasks.push(task);
+      if (task.completed) group.completed++;
+      if (!group.pdfUri && task.zoteroPdfUri) group.pdfUri = task.zoteroPdfUri;
+      group.studyMs += (task.timeEntries || []).reduce((sum, e) => sum + (e.duration || 0), 0);
+    }
+
+    const groups = [...groupsMap.values()].sort((a, b) => {
+      const aPending = a.tasks.length - a.completed;
+      const bPending = b.tasks.length - b.completed;
+      if ((aPending > 0) !== (bPending > 0)) return aPending > 0 ? -1 : 1;
+      return bPending - aPending;
+    });
+
+    if (unlinked.length) {
+      groups.push({
+        key: '__unlinked__',
+        libraryID: 0,
+        title: '通用科研与独立待办（未关联文献）',
+        authors: '',
+        year: '',
+        publication: '',
+        zoteroUri: '',
+        pdfUri: '',
+        linkStatus: 'active',
+        tasks: unlinked,
+        completed: unlinked.filter(t => t.completed).length,
+        studyMs: unlinked.reduce((sum, t) => sum + (t.timeEntries || []).reduce((s, e) => s + (e.duration || 0), 0), 0)
+      });
+    }
+    return groups;
   }
 };
 

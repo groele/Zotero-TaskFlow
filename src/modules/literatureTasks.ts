@@ -1,6 +1,7 @@
 import { TaskFlowStorage } from './storage';
 import { LiteratureWorkflow } from '../literatureWorkflow';
 import { getLiteratureItem, resolveItemReference } from '../utils';
+import { getCollectionsWithHierarchy } from './literature/zoteroContext';
 import type { TaskRecord, ZoteroItemLike } from '../types/models';
 
 export class TaskFlowLiteratureTasks extends TaskFlowStorage {
@@ -136,19 +137,10 @@ export class TaskFlowLiteratureTasks extends TaskFlowStorage {
     id: number | string;
     key: string;
     name: string;
+    path: string;
     parentID: number | string | null | undefined;
     itemCount: number;
   }> {
-    const libID = Number.isInteger(Number(libraryID)) && Number(libraryID) > 0
-      ? Number(libraryID)
-      : (Zotero.Libraries?.userLibraryID || 1);
-    const collections = Zotero.Collections?.getByLibrary?.(libID) || [];
-    return collections.map((col) => ({
-      id: col.id,
-      key: col.key,
-      name: col.name,
-      parentID: col.parentID,
-      itemCount: typeof col.getChildItemsCount === 'function' ? col.getChildItemsCount() : 0
-    }));
+    return getCollectionsWithHierarchy(libraryID);
   }
 }

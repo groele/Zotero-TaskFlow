@@ -135,11 +135,18 @@ const Storage = {
     const after = new Map(tasks.map(t => [t.id, t]));
     const taskChanges = { added: [], updated: [], deleted: [] };
     for (const [id, task] of after) {
-      if (!before.has(id)) taskChanges.added.push(task);
+      const prev = before.get(id);
+      if (!prev) taskChanges.added.push(task);
       else {
         const changes = {};
         for (const [key, value] of Object.entries(task)) {
-          if (key !== 'id' && JSON.stringify(value) !== JSON.stringify(before.get(id)[key])) changes[key] = value;
+          if (key === 'id') continue;
+          const oldVal = prev[key];
+          if (value === oldVal) continue;
+          if (typeof value === 'object' && typeof oldVal === 'object' && value !== null && oldVal !== null) {
+            if (JSON.stringify(value) === JSON.stringify(oldVal)) continue;
+          }
+          changes[key] = value;
         }
         if (Object.keys(changes).length) taskChanges.updated.push({ id, changes });
       }

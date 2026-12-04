@@ -156,6 +156,12 @@ const ZoteroBridge = {
       }
       if (data.type === 'TASKFLOW_HOST_THEME' || data.type === 'TODOLIST_HOST_THEME') this.setHostTheme(data.theme);
       if (data.type === 'TASKFLOW_NAVIGATE' || data.type === 'TODOLIST_NAVIGATE') this.handleHostNavigation(data.options);
+      if (data.type === 'TASKFLOW_ACTIVE_CONTEXT') {
+        this._activeContext = data.context || null;
+        if (typeof UI !== 'undefined' && typeof UI.updateZoteroContextBar === 'function') {
+          UI.updateZoteroContextBar(this._activeContext);
+        }
+      }
     });
   },
 
@@ -227,6 +233,34 @@ const ZoteroBridge = {
             if (cb) { this._requestCallbacks.delete(msg.requestId); cb({ item: activeItem ? todolist.serializeLiteratureItem(activeItem) : null }); }
             break;
           }
+          case 'GET_CONTEXT':
+            this.runHostAction(msg, async () => {
+              const context = await todolist.getRichActiveContext?.(mainWin || window);
+              const cb = this._requestCallbacks.get(msg.requestId);
+              if (cb) { this._requestCallbacks.delete(msg.requestId); cb({ context: context || null }); }
+            });
+            break;
+          case 'FORMAT_CITATION':
+            this.runHostAction(msg, async () => {
+              const citation = await todolist.formatItemCitation?.(msg.key, msg.libraryID, msg.style || 'text');
+              const cb = this._requestCallbacks.get(msg.requestId);
+              if (cb) { this._requestCallbacks.delete(msg.requestId); cb({ citation: citation || '' }); }
+            });
+            break;
+          case 'CREATE_FROM_READER':
+            this.runHostAction(msg, async () => {
+              await todolist.createTaskFromReader?.(mainWin || window);
+              const cb = this._requestCallbacks.get(msg.requestId);
+              if (cb) { this._requestCallbacks.delete(msg.requestId); cb({ success: true }); }
+            });
+            break;
+          case 'SYNC_BATCH_NOTES':
+            this.runHostAction(msg, async () => {
+              const result = await todolist.syncBatchChildNotes?.(msg.refs || []);
+              const cb = this._requestCallbacks.get(msg.requestId);
+              if (cb) { this._requestCallbacks.delete(msg.requestId); cb(result || { synced: 0, skipped: 0 }); }
+            });
+            break;
         }
         return;
       }
@@ -378,6 +412,46 @@ const ZoteroBridge = {
       const timer = this._scheduleTimeout(() => { this._requestCallbacks.delete(requestId); resolve(null); }, 2000);
       this._requestCallbacks.set(requestId, data => { this._clearScheduledTimeout(timer); resolve(data.item || null); });
       this.sendToHost({ type: 'TASKFLOW_GET_ACTIVE_ITEM', requestId });
+    });
+  },
+  async getActiveContext() {
+    if (!this.isZotero) return null;
+    return new Promise((resolve) => {
+      const requestId = 'ctx_' + (++this._pendingRequestId) + '_' + Date.now();
+      const timer = this._scheduleTimeout(() => { this._requestCallbacks.delete(requestId); resolve(null); }, 2500);
+      this._requestCallbacks.set(requestId, data => {
+        this._clearScheduledTimeout(timer);
+        this._activeContext = data.context || null;
+        resolve(this._activeContext);
+      });
+      this.sendToHost({ type: 'TASKFLOW_GET_CONTEXT', requestId });
+    });
+  },
+  async formatCitation(key, libraryID, style = 'text') {
+    if (!this.isZotero || !key) return '';
+    return new Promise((resolve) => {
+      const requestId = 'cite_' + (++this._pendingRequestId) + '_' + Date.now();
+      const timer = this._scheduleTimeout(() => { this._requestCallbacks.delete(requestId); resolve(''); }, 2500);
+      this._requestCallbacks.set(requestId, data => { this._clearScheduledTimeout(timer); resolve(data.citation || ''); });
+      this.sendToHost({ type: 'TASKFLOW_FORMAT_CITATION', key, libraryID, style, requestId });
+    });
+  },
+  async createFromReaderContext() {
+    if (!this.isZotero) return false;
+    return new Promise((resolve) => {
+      const requestId = 'rdr_' + (++this._pendingRequestId) + '_' + Date.now();
+      const timer = this._scheduleTimeout(() => { this._requestCallbacks.delete(requestId); resolve(false); }, 3000);
+      this._requestCallbacks.set(requestId, data => { this._clearScheduledTimeout(timer); resolve(Boolean(data.success)); });
+      this.sendToHost({ type: 'TASKFLOW_CREATE_FROM_READER', requestId });
+    });
+  },
+  async syncBatchNotes(refs) {
+    if (!this.isZotero || !Array.isArray(refs) || !refs.length) return { synced: 0, skipped: 0 };
+    return new Promise((resolve) => {
+      const requestId = 'bnote_' + (++this._pendingRequestId) + '_' + Date.now();
+      const timer = this._scheduleTimeout(() => { this._requestCallbacks.delete(requestId); resolve({ synced: 0, skipped: 0 }); }, 6000);
+      this._requestCallbacks.set(requestId, data => { this._clearScheduledTimeout(timer); resolve({ synced: data.synced || 0, skipped: data.skipped || 0 }); });
+      this.sendToHost({ type: 'TASKFLOW_SYNC_BATCH_NOTES', refs, requestId });
     });
   }
 };

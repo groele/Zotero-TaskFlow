@@ -185,6 +185,11 @@ export const TaskFlowItemPane = {
           const total = tasks.length;
           const done = total - uncompletedTasks.length;
           const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+          const totalStudyMs = tasks.reduce(
+            (sum: number, t: TaskRecord) =>
+              sum + (t.timeEntries || []).reduce((s: number, e: { duration?: number }) => s + (e.duration || 0), 0),
+            0
+          );
 
           setSectionSummary?.(total ? `${total} 项待办 · ${done}/${total} 完成` : '展开后快速新建');
 
@@ -198,7 +203,7 @@ export const TaskFlowItemPane = {
 
           // 1. Header & Progress Card
           const showProgressBar = Boolean(host.getPref('itemPaneShowProgressBar', true));
-          wrapper.appendChild(renderHeaderCard(document, total, done, pct, showProgressBar));
+          wrapper.appendChild(renderHeaderCard(document, total, done, pct, showProgressBar, totalStudyMs));
 
           // 2. Quick Box & Priority Selection
           for (const el of renderQuickAddSection(document, target, host, state, uncompletedTasks, itemSignal)) {
@@ -216,7 +221,7 @@ export const TaskFlowItemPane = {
 
           // 5. Task List Inside Pane
           if (total > 0) {
-            wrapper.appendChild(renderTaskList(document, tasks, target, host, state, itemSignal));
+            wrapper.appendChild(renderTaskList(document, tasks, target, host, state, itemSignal, data.activeTimers));
           }
 
           // 6. Undo Deletion Banner

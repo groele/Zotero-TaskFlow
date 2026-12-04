@@ -97,6 +97,9 @@ interface ZoteroGlobal {
       openPreferences?: (paneID: string) => void;
     };
   };
+  QuickCopy?: {
+    getContentFromItems?: (items: any[], format?: string, callback?: unknown, asHtml?: boolean) => { text?: string; html?: string } | string;
+  };
   getMainWindow?: () => (Window & Record<string, any>) | null;
   getActiveZoteroPane?: () => ZoteroPaneAPI | null;
   log?: (msg: string) => void;

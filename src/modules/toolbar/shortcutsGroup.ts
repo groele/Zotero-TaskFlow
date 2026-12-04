@@ -110,4 +110,30 @@ export function injectItemContextMenu(
 
   addAbortableListener(itemMenu, 'popupshowing', updateItemMenuVisibility, undefined, signal);
   updateItemMenuVisibility();
+
+  const colMenu = doc.getElementById('zotero-collectionmenu');
+  if (colMenu) {
+    const colItem = host.createXULElement(doc, 'menuitem');
+    colItem.id = 'todolist-collectionmenu-plan';
+    colItem.setAttribute('label', '生成 TaskFlow 专题研读计划');
+    addAbortableListener(
+      colItem,
+      'command',
+      () => {
+        try {
+          const pane = (window.ZoteroPane || Zotero.getActiveZoteroPane?.()) as {
+            getSelectedCollections?: () => unknown[];
+          } | null;
+          const selectedCol = pane?.getSelectedCollections?.()?.[0];
+          if (selectedCol) {
+            void host.createCollectionReadingPlan(selectedCol as never, window);
+          }
+        } catch (_) {}
+      },
+      undefined,
+      signal
+    );
+    colMenu.appendChild(colItem);
+    windowElements.push(colItem);
+  }
 }

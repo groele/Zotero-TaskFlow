@@ -23,6 +23,13 @@ const Shortcuts = {
       return;
     }
 
+    // Ctrl/Cmd + K: Toggle Command Palette
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (typeof CommandPalette !== 'undefined') CommandPalette.toggle();
+      return;
+    }
+
     // Ctrl/Cmd + N or N: New task
     if (((e.ctrlKey || e.metaKey) && e.key === 'n') || (e.key === 'n' && !e.ctrlKey && !e.metaKey)) {
       e.preventDefault();
@@ -70,6 +77,65 @@ const Shortcuts = {
       e.preventDefault();
       UI.showStats();
       return;
+    }
+
+    // 5: Switch to matrix view
+    if (e.key === '5' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      UI.switchView('matrix');
+      return;
+    }
+
+    // G: Toggle literature grouped view
+    if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      UI.toggleGroupByLiterature?.();
+      return;
+    }
+
+    // M: Toggle multi-selection mode
+    if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      UI.toggleSelectionMode?.();
+      return;
+    }
+
+    // List keyboard navigation (j / k / x / o / l)
+    if (UI.currentView === 'list' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const cards = [...document.querySelectorAll('#task-list .task-card')];
+      if (cards.length) {
+        const currentIdx = cards.findIndex(c => c.classList.contains('is-kb-focused'));
+        if (e.key === 'j' || e.key === 'k') {
+          e.preventDefault();
+          const nextIdx = e.key === 'j'
+            ? (currentIdx + 1) % cards.length
+            : (currentIdx <= 0 ? cards.length - 1 : currentIdx - 1);
+          cards.forEach(c => c.classList.remove('is-kb-focused'));
+          cards[nextIdx].classList.add('is-kb-focused');
+          cards[nextIdx].scrollIntoView?.({ block: 'nearest' });
+          return;
+        }
+        const activeCard = currentIdx >= 0 ? cards[currentIdx] : null;
+        if (activeCard) {
+          const taskId = activeCard.dataset.taskId;
+          const task = TaskManager.getTaskById?.(taskId);
+          if (e.key === 'x' && taskId) {
+            e.preventDefault();
+            UI.handleToggleComplete(taskId, activeCard);
+            return;
+          }
+          if (e.key === 'o' && task?.zoteroItemKey && typeof ZoteroBridge !== 'undefined') {
+            e.preventDefault();
+            ZoteroBridge.openPdf(task.zoteroPdfUri || task.zoteroUri || task.zoteroItemKey, task.zoteroLibraryID, task.zoteroPage, task.zoteroAnnotationKey);
+            return;
+          }
+          if (e.key === 'l' && task?.zoteroItemKey && typeof ZoteroBridge !== 'undefined') {
+            e.preventDefault();
+            ZoteroBridge.locateItem(task.zoteroUri || task.zoteroItemKey, task.zoteroLibraryID);
+            return;
+          }
+        }
+      }
     }
 
     // T: Toggle theme
@@ -131,6 +197,10 @@ const Shortcuts = {
         <h2>⌨️ 快捷键</h2>
         <div class="shortcuts-list">
           <div class="shortcut-item">
+            <span class="shortcut-desc">快捷命令面板</span>
+            <kbd>Ctrl</kbd> + <kbd>K</kbd>
+          </div>
+          <div class="shortcut-item">
             <span class="shortcut-desc">新建任务</span>
             <kbd>Ctrl</kbd> + <kbd>N</kbd>
           </div>
@@ -155,8 +225,16 @@ const Shortcuts = {
             <kbd>3</kbd>
           </div>
           <div class="shortcut-item">
-            <span class="shortcut-desc">统计视图</span>
-            <kbd>4</kbd>
+            <span class="shortcut-desc">统计视图 / 四象限矩阵</span>
+            <kbd>4</kbd> / <kbd>5</kbd>
+          </div>
+          <div class="shortcut-item">
+            <span class="shortcut-desc">按文献聚合 / 多选模式</span>
+            <kbd>G</kbd> / <kbd>M</kbd>
+          </div>
+          <div class="shortcut-item">
+            <span class="shortcut-desc">列表导航 / 完成 / 开PDF / 定位</span>
+            <kbd>J</kbd><kbd>K</kbd> <kbd>X</kbd> <kbd>O</kbd> <kbd>L</kbd>
           </div>
           <div class="shortcut-item">
             <span class="shortcut-desc">切换主题</span>

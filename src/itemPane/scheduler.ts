@@ -7,7 +7,7 @@ import { createEl } from './domView';
 import { addAbortableListener, setAbortableTimeout } from '../lifecycle';
 import { renderTaskControls, attachTaskCardContextMenu } from './contextMenu';
 import { makeTaskCardDraggable } from './dragDrop';
-import type { ItemPaneState, SubtaskRecord, TaskFlowData, TaskFlowHostLike, TaskRecord, ZoteroItemLike } from '../types/models';
+import type { ActiveTimerRecord, ItemPaneState, SubtaskRecord, TaskFlowHostLike, TaskRecord, ZoteroItemLike } from '../types/models';
 
 type SchedulerHost = TaskFlowHostLike & { getHostSignal?: () => AbortSignal | undefined };
 
@@ -154,7 +154,8 @@ export function renderTaskList(
   target: ZoteroItemLike,
   host: SchedulerHost,
   state: ItemPaneState | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  activeTimers?: Record<string, ActiveTimerRecord>
 ): HTMLElement {
   const taskList = createEl(doc, 'div', 'td-task-list');
   const showSubtasks = Boolean(host.getPref('itemPaneShowSubtasks', true));
@@ -223,7 +224,7 @@ export function renderTaskList(
 
     taskCard.appendChild(row);
 
-    const controls = renderTaskControls(doc, t, target, host, state, signal);
+    const controls = renderTaskControls(doc, t, target, host, state, signal, activeTimers);
 
     let subList: HTMLElement | null = null;
     if (Array.isArray(t.subtasks) && t.subtasks.length > 0) {
@@ -274,6 +275,44 @@ export function renderTaskList(
         subRow.appendChild(subCheck);
         subRow.appendChild(subSpan);
         currentSubList.appendChild(subRow);
+      }
+
+      if (!t.completed) {
+        const quickSub = createEl(doc, 'input', 'td-subtask-quick-input') as HTMLInputElement;
+        quickSub.type = 'text';
+        quickSub.placeholder = '+ 添加子任务步骤 (Enter)';
+        quickSub.setAttribute('aria-label', `为 ${t.title} 添加子任务`);
+        addAbortableListener(
+          quickSub,
+          'keydown',
+          async (rawEvent: Event) => {
+            const ev = rawEvent as KeyboardEvent;
+            if (ev.key !== 'Enter') return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            const title = quickSub.value.trim();
+            if (!title || quickSub.disabled) return;
+            quickSub.disabled = true;
+            try {
+              await host.updateTaskState(t.id, (current: TaskRecord) => ({
+                subtasks: [
+                  ...(current.subtasks || []),
+                  { id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), title, completed: false }
+                ]
+              }));
+              if (host.getPref('autoSyncChildNote', true) && host.getPref('childNoteAutoUpdateOnSubtask', true)) {
+                await host.syncTasksToChildNote(target, null, { silent: true });
+              }
+              state?.refresh?.();
+            } catch (error) {
+              quickSub.disabled = false;
+              host.showNotice('添加子任务失败', String(error));
+            }
+          },
+          undefined,
+          signal
+        );
+        currentSubList.appendChild(quickSub);
       }
     }
 

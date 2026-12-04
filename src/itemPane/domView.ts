@@ -92,12 +92,16 @@ export function ensureItemPaneStyles(doc: Document): void {
         background:color-mix(in srgb,var(--td-blue) 14%,transparent);
         border-color:color-mix(in srgb,var(--td-blue) 40%,transparent);
       }
-      .td-pane-wrap :is(.td-task-edit,.td-task-pdf,.td-task-locate):hover:not(:disabled),
+      .td-pane-wrap :is(.td-task-edit,.td-task-pdf,.td-task-locate,.td-task-timer):hover:not(:disabled),
       .td-pane-wrap .td-reschedule summary:hover {
         color:var(--fill-primary,CanvasText);
         background:var(--td-hover);
         border-color:var(--td-line);
       }
+      .td-pane-wrap .td-task-timer.is-running { color:var(--td-green); background:color-mix(in srgb,var(--td-green) 11%,transparent); border-color:color-mix(in srgb,var(--td-green) 32%,transparent); font-weight:600; }
+      .td-pane-wrap .td-study-time-chip { font-size:.82em; padding:1px 6px; border-radius:999px; color:var(--td-blue); background:color-mix(in srgb,var(--td-blue) 10%,transparent); font-weight:500; }
+      .td-pane-wrap .td-subtask-quick-input { width:100%; margin-top:2px; padding:3px 6px; border:1px dashed var(--td-line); border-radius:4px; background:transparent; font-size:.86em; color:var(--fill-primary,CanvasText); }
+      .td-pane-wrap .td-subtask-quick-input:focus { border-style:solid; border-color:var(--td-blue); background:var(--material-background,Field); outline:none; }
       .td-pane-wrap .td-quick-label { display:block; margin:2px 0 -4px; font-weight:600; font-size:.92em; color:var(--fill-secondary,GrayText); }
       .td-pane-wrap .td-quick-box button.td-quick-submit,
       .td-pane-wrap button.td-quick-submit {
@@ -128,12 +132,22 @@ export function ensureItemPaneStyles(doc: Document): void {
   }
 }
 
+export function formatStudyDuration(ms: number): string {
+  if (!ms || ms < 60000) return ms >= 1000 ? `${Math.floor(ms / 1000)}s` : '';
+  const mins = Math.round(ms / 60000);
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
 export function renderHeaderCard(
   doc: Document,
   total: number,
   done: number,
   pct: number,
-  showProgressBar: boolean
+  showProgressBar: boolean,
+  totalStudyMs: number = 0
 ): any {
   const headerCard = createEl(doc, 'div', 'td-header-card');
   const headerTop = createEl(doc, 'div', 'td-header-top');
@@ -151,6 +165,13 @@ export function renderHeaderCard(
   }
   const statusBadge = createEl(doc, 'span', badgeClass, statusText);
   headerTop.appendChild(statusBadge);
+
+  const studyLabel = formatStudyDuration(totalStudyMs);
+  if (studyLabel) {
+    const studyChip = createEl(doc, 'span', 'td-study-time-chip', `⏱ ${studyLabel}`);
+    studyChip.title = `本文献累计专注研读时长：${studyLabel}`;
+    headerTop.appendChild(studyChip);
+  }
 
   if (total > 0) {
     const pctSpan = createEl(doc, 'span', 'td-progress-pct', `${pct}%`);
@@ -228,11 +249,20 @@ export function renderActionGrid(
     'click',
     async () => {
       if (btnSyncNote.disabled) return;
-      const note = await host.syncTasksToChildNote(target.id || target);
-      if (note) {
-        host.showNotice('同步成功', '已更新文献子笔记研读清单');
-      } else {
-        host.showNotice('跳过同步', '只读条目或未找到任务清单，跳过同步');
+      btnSyncNote.disabled = true;
+      const prevText = btnSyncNote.textContent;
+      btnSyncNote.textContent = '同步中...';
+      try {
+        const note = await host.syncTasksToChildNote(target.id || target);
+        if (note) {
+          btnSyncNote.textContent = '已同步 ✓';
+          host.showNotice('同步成功', '已更新文献子笔记研读清单');
+        } else {
+          btnSyncNote.textContent = prevText;
+          host.showNotice('跳过同步', '只读条目或未找到任务清单，跳过同步');
+        }
+      } finally {
+        btnSyncNote.disabled = false;
       }
     },
     undefined,

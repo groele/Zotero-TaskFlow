@@ -5,7 +5,7 @@
 
 import { createEl } from './domView';
 import { addAbortableListener } from '../lifecycle';
-import type { ItemPaneState, TaskFlowHostLike, TaskRecord, ZoteroItemLike } from '../types/models';
+import type { ActiveTimerRecord, ItemPaneState, TaskFlowHostLike, TaskRecord, ZoteroItemLike } from '../types/models';
 
 export function renderRescheduleMenu(
   doc: Document,
@@ -62,7 +62,8 @@ export function renderTaskControls(
   _target: ZoteroItemLike,
   host: TaskFlowHostLike,
   state: ItemPaneState | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  activeTimers?: Record<string, ActiveTimerRecord>
 ): HTMLElement {
   const controls = createEl(doc, 'div', 'td-task-controls');
 
@@ -110,6 +111,57 @@ export function renderTaskControls(
   controls.appendChild(editBtn);
 
   if (!task.completed) {
+    const isRunning = Boolean(activeTimers && Object.hasOwn(activeTimers, task.id) && activeTimers[task.id]);
+    const timerBtn = createEl(
+      doc,
+      'button',
+      `td-task-timer ${isRunning ? 'is-running' : ''}`,
+      isRunning ? '⏸ 计时中' : '⏱ 计时'
+    ) as HTMLButtonElement;
+    timerBtn.type = 'button';
+    timerBtn.title = isRunning ? '停止并记录本次研读时长' : '开始记录本任务的研读时长';
+    addAbortableListener(
+      timerBtn,
+      'click',
+      async (e: Event) => {
+        e.stopPropagation();
+        if (timerBtn.disabled) return;
+        timerBtn.disabled = true;
+        try {
+          if (isRunning) {
+            const active = activeTimers?.[task.id];
+            await host.saveData({
+              timerAction: {
+                type: 'stop',
+                taskId: task.id,
+                sessionId: active?.sessionId,
+                startTime: active?.startTime,
+                stoppedAt: Date.now()
+              }
+            });
+            host.showNotice('研读计时已停止', `已记录《${task.title.slice(0, 18)}》专注时长`);
+          } else {
+            await host.saveData({
+              timerAction: {
+                type: 'start',
+                taskId: task.id,
+                timer: { sessionId: 'sess_' + Date.now(), startTime: Date.now(), elapsed: 0 }
+              }
+            });
+            host.showNotice('开始研读计时', `正在追踪《${task.title.slice(0, 18)}》`);
+          }
+          state?.refresh?.();
+        } catch (error) {
+          host.showNotice('计时操作失败', String(error));
+        } finally {
+          timerBtn.disabled = false;
+        }
+      },
+      undefined,
+      signal
+    );
+    controls.appendChild(timerBtn);
+
     const rescheduleMenu = renderRescheduleMenu(doc, task, state, host, signal);
     controls.appendChild(rescheduleMenu);
   }

@@ -180,7 +180,7 @@ const UIActions = {
     if (!container) return;
 
     // Hide other views
-    ['list-view', 'calendar-view', 'kanban-view'].forEach(id => {
+    ['list-view', 'calendar-view', 'kanban-view', 'matrix-view'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.classList.remove('active');

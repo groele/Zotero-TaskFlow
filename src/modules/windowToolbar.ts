@@ -18,6 +18,7 @@ import {
   injectItemContextMenu
 } from './toolbar/shortcutsGroup';
 import { setupHostMessageBridge } from './toolbar/messageBridgeGroup';
+import { attachContextListeners } from './literature/zoteroContext';
 
 export { injectedElements, pendingWindowLoads, windowControllers };
 
@@ -85,6 +86,7 @@ export class TaskFlowWindowToolbar extends TaskFlowWindowMenus {
 
     // 4. Host-level Message Bridge
     setupHostMessageBridge(this, window, windowElements, signal);
+    attachContextListeners(this, window, signal);
 
     // 5. Inject Toolbar Button with retry
     const toolbarRetryState: ToolbarRetryState = { cancelled: false, timers: new Set() };

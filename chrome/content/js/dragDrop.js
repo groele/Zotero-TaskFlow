@@ -30,6 +30,37 @@ const DragDrop = {
       kanban.addEventListener('dragleave', this.handleKanbanDragLeave.bind(this));
       kanban.dataset.dragDropBound = 'true';
     }
+
+    const matrix = document.getElementById('matrix-view');
+    if (matrix && !matrix.dataset.dragDropBound) {
+      matrix.addEventListener('dragstart', this.handleKanbanDragStart.bind(this));
+      matrix.addEventListener('dragend', this.handleKanbanDragEnd.bind(this));
+      matrix.addEventListener('dragover', (e) => {
+        const body = e.target.closest('.matrix-quadrant-body');
+        if (!body || !this.draggedTaskId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        body.classList.add('drag-over');
+      });
+      matrix.addEventListener('dragleave', (e) => {
+        const body = e.target.closest('.matrix-quadrant-body');
+        if (body && !body.contains(e.relatedTarget)) body.classList.remove('drag-over');
+      });
+      matrix.addEventListener('drop', async (e) => {
+        const body = e.target.closest('.matrix-quadrant-body');
+        if (!body || !this.draggedTaskId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        body.classList.remove('drag-over');
+        const quadrant = body.dataset.quadrant;
+        const taskId = this.draggedTaskId;
+        if (quadrant && taskId) {
+          await TaskManager.moveTaskToMatrixQuadrant(taskId, quadrant);
+          UI.showToast('已调整任务象限与优先级');
+        }
+      });
+      matrix.dataset.dragDropBound = 'true';
+    }
   },
 
   // Make task cards draggable

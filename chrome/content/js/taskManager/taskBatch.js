@@ -154,6 +154,78 @@ const TaskBatch = {
     this._tasks.forEach((t, index) => { t.order = index; });
     await Storage.saveTasks(this._tasks, this._baseline);
     return task;
+  },
+
+  async batchReschedule(days = 0) {
+    const selected = new Set(this._selectedTasks);
+    if (!selected.size) return 0;
+    const targetDate = new Date();
+    targetDate.setDate(targetDate.getDate() + Number(days || 0));
+    const dateIso = Utils.toDateISO(targetDate);
+    let count = 0;
+    for (const task of this._tasks) {
+      if (selected.has(task.id) && !task.completed) {
+        task.dueDate = dateIso;
+        task.reminder = { ...task.reminder, notified: false };
+        if (task.status === 'overdue' && !Utils.isOverdue(dateIso)) {
+          task.status = 'todo';
+          task.statusExplicit = false;
+        }
+        count++;
+      }
+    }
+    await Storage.saveTasks(this._tasks, this._baseline);
+    this.clearSelection();
+    return count;
+  },
+
+  async batchSetPriority(priority = 'high') {
+    const selected = new Set(this._selectedTasks);
+    if (!selected.size || !['high', 'medium', 'low'].includes(priority)) return 0;
+    let count = 0;
+    for (const task of this._tasks) {
+      if (selected.has(task.id)) {
+        task.priority = priority;
+        count++;
+      }
+    }
+    await Storage.saveTasks(this._tasks, this._baseline);
+    this.clearSelection();
+    return count;
+  },
+
+  async moveTaskToMatrixQuadrant(taskId, quadrant) {
+    const task = this.getTaskById(taskId);
+    if (!task) return null;
+    const today = Utils.toDateISO(new Date());
+    const nextWeek = new Date();
+    nextWeek.setDate(nextWeek.getDate() + 7);
+    const nextWeekIso = Utils.toDateISO(nextWeek);
+
+    if (quadrant === 'do-first') {
+      task.priority = 'high';
+      if (!task.dueDate || (!Utils.isOverdue(task.dueDate) && task.dueDate > today)) {
+        task.dueDate = today;
+      }
+    } else if (quadrant === 'schedule') {
+      task.priority = 'high';
+      if (task.dueDate && task.dueDate <= today) {
+        task.dueDate = nextWeekIso;
+      }
+    } else if (quadrant === 'delegate') {
+      if (task.priority === 'high') task.priority = 'medium';
+      if (!task.dueDate || task.dueDate > today) {
+        task.dueDate = today;
+      }
+    } else if (quadrant === 'later') {
+      if (task.priority === 'high') task.priority = 'low';
+      if (task.dueDate && task.dueDate <= today) {
+        task.dueDate = nextWeekIso;
+      }
+    }
+    task.reminder = { ...task.reminder, notified: false };
+    await Storage.saveTasks(this._tasks, this._baseline);
+    return task;
   }
 };
 

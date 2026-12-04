@@ -28,6 +28,114 @@ const UIEvents = {
       this.showStats();
     });
 
+    // Command palette, literature grouping & multi-select toggles
+    document.getElementById('btn-command-palette')?.addEventListener('click', () => {
+      if (typeof CommandPalette !== 'undefined') CommandPalette.open();
+    });
+    document.getElementById('btn-group-literature')?.addEventListener('click', () => {
+      this.toggleGroupByLiterature?.();
+    });
+    document.getElementById('btn-toggle-select')?.addEventListener('click', () => {
+      this.toggleSelectionMode?.();
+    });
+
+    // Active Focus Timer Pill
+    document.getElementById('active-focus-pill')?.addEventListener('click', (e) => {
+      const id = e.currentTarget?.dataset?.taskId;
+      if (id) this.handleTimerToggle(id);
+    });
+
+    // Quick Academic Chips
+    document.getElementById('quick-filter-chips')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('.quick-chip');
+      if (!chip) return;
+      this.currentAcademicFilter = chip.dataset.academic || 'all';
+      this.updateQuickFilterChips?.();
+      this.render();
+    });
+
+    // Zotero Collection Filter & Reading Plan Generator
+    const colSelect = document.getElementById('zotero-collection-select');
+    const colPlanBtn = document.getElementById('btn-collection-plan');
+    colSelect?.addEventListener('change', () => {
+      const selectedOption = colSelect.selectedOptions?.[0];
+      const colName = selectedOption?.dataset?.name || '';
+      if (colPlanBtn) colPlanBtn.classList.toggle('hidden', !colSelect.value);
+      const searchInput = document.getElementById('search-input');
+      if (searchInput) {
+        searchInput.value = colName;
+        this.currentSearch = colName;
+        this.render();
+      }
+    });
+    colPlanBtn?.addEventListener('click', () => {
+      if (colSelect?.value && typeof ZoteroBridge !== 'undefined') {
+        ZoteroBridge.createCollectionPlan(Number(colSelect.value) || colSelect.value);
+      }
+    });
+
+    // Live Zotero Context Bar actions
+    document.getElementById('zotero-context-bar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ctx-action]');
+      if (!btn) return;
+      const action = btn.dataset.ctxAction;
+      if (action === 'quick-add') {
+        this.quickCreateFromActiveContext?.();
+      } else if (action === 'reader-pin') {
+        ZoteroBridge.createFromReaderContext?.();
+      } else if (action === 'filter-item') {
+        const key = this._latestZoteroContext?.item?.key;
+        if (!key) return;
+        if (TaskManager.getLiteratureFilter?.() === key) {
+          TaskManager.clearLiteratureFilter();
+        } else {
+          TaskManager.setLiteratureFilter(key);
+        }
+        this.updateZoteroContextBar?.(this._latestZoteroContext);
+        this.render();
+      }
+    });
+
+    // Matrix view event delegation
+    document.getElementById('matrix-view')?.addEventListener('click', (e) => {
+      this.handleMatrixClick?.(e);
+    });
+
+    // Batch enhanced actions
+    document.getElementById('btn-batch-today')?.addEventListener('click', () => Diagnostics.run('批量改期', async () => {
+      const count = await TaskManager.batchReschedule(0);
+      this.showToast(`已将 ${count} 个任务改期至今天`);
+      this.render();
+      this.updateBatchBar();
+    }));
+    document.getElementById('btn-batch-plus3')?.addEventListener('click', () => Diagnostics.run('批量延后', async () => {
+      const count = await TaskManager.batchReschedule(3);
+      this.showToast(`已将 ${count} 个任务延后 3 天`);
+      this.render();
+      this.updateBatchBar();
+    }));
+    document.getElementById('btn-batch-high')?.addEventListener('click', () => Diagnostics.run('批量设优先级', async () => {
+      const count = await TaskManager.batchSetPriority('high');
+      this.showToast(`已将 ${count} 个任务设为高优先级`);
+      this.render();
+      this.updateBatchBar();
+    }));
+    document.getElementById('btn-batch-sync-notes')?.addEventListener('click', () => Diagnostics.run('批量同步子笔记', async () => {
+      const ids = TaskManager.getSelectedTasks();
+      const refs = ids
+        .map(id => TaskManager.getTaskById(id))
+        .filter(t => t?.zoteroItemKey)
+        .map(t => ({ key: t.zoteroItemKey, libraryID: t.zoteroLibraryID }));
+      if (!refs.length) {
+        this.showToast('所选任务中暂无关联 Zotero 文献');
+        return;
+      }
+      await ZoteroBridge.syncBatchNotes(refs);
+      TaskManager.clearSelection();
+      this.render();
+      this.updateBatchBar();
+    }));
+
     // Settings buttons (directly opens Zotero native preferences)
     document.getElementById('btn-settings')?.addEventListener('click', () => {
       this.openSettings();
@@ -278,6 +386,8 @@ const UIEvents = {
         document.getElementById('calendar-view').classList.add('hidden');
         document.getElementById('kanban-view')?.classList.remove('active');
         document.getElementById('kanban-view')?.classList.add('hidden');
+        document.getElementById('matrix-view')?.classList.remove('active');
+        document.getElementById('matrix-view')?.classList.add('hidden');
         document.getElementById('stats-view')?.classList.remove('active');
         document.getElementById('stats-view')?.classList.add('hidden');
         const btn = document.getElementById('btn-toggle-view');

@@ -226,6 +226,22 @@ export interface SerializedLiteratureItem {
   tags: string[];
   zoteroUri: string;
   pdfUri: string | null;
+  doi?: string;
+  collections?: Array<{ id: number | string; key: string; name: string }>;
+}
+
+export interface ActiveZoteroContext {
+  item: SerializedLiteratureItem | null;
+  isReader: boolean;
+  pageNum: number | null;
+  selectedText: string;
+  pdfUri: string | null;
+  attachmentKey: string | null;
+  taskSummary: {
+    total: number;
+    completed: number;
+    pending: number;
+  };
 }
 
 export interface DiagnosticRecord {

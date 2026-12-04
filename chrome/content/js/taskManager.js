@@ -214,7 +214,8 @@ Object.assign(
 TaskManager._mutationQueue = Promise.resolve();
 for (const name of ['addTask', 'updateTask', 'deleteTask', 'undoDelete', 'toggleComplete',
   'duplicateTask', 'addSubtask', 'toggleSubtask', 'deleteSubtask', 'updateSubtask',
-  'batchComplete', 'batchDelete', 'moveTaskToKanbanColumn', 'moveTaskInList', 'recordTime']) {
+  'batchComplete', 'batchDelete', 'batchReschedule', 'batchSetPriority',
+  'moveTaskToKanbanColumn', 'moveTaskInList', 'moveTaskToMatrixQuadrant', 'recordTime']) {
   const operation = TaskManager[name];
   TaskManager[name] = function(...args) {
     const run = async () => {

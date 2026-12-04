@@ -1,0 +1,941 @@
+/* ==========================================================================
+   Zotero TaskFlow - Workbench Design System Extension
+   Modern Academic Precision UI, Focus Pill, Live Context Strip, Matrix,
+   Literature Grouping, Command Palette, and Compact Companion Layout.
+   ========================================================================== */
+
+/* 1. Active Focus Timer Pill & Header Controls */
+.active-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.active-focus-pill:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+}
+
+.focus-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent);
+  animation: tf-focus-pulse 1.8s infinite;
+}
+
+@keyframes tf-focus-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 50%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.focus-pill-title {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-pill-time {
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+.main-header-right .btn-icon.active {
+  background: var(--primary-bg);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+}
+
+/* 2. Live Zotero Context Strip */
+.zotero-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  min-height: 40px;
+}
+
+.zotero-ctx-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.zotero-ctx-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-bg);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+}
+
+.zotero-ctx-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 380px;
+}
+
+.zotero-ctx-page {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--academic-blue-bg);
+  color: var(--academic-blue);
+  border: 1px solid var(--academic-blue-border);
+}
+
+.zotero-ctx-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zotero-ctx-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.zotero-ctx-count.is-empty {
+  opacity: 0.75;
+}
+
+.zotero-ctx-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.zotero-ctx-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.zotero-ctx-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--primary-border);
+}
+
+.zotero-ctx-btn.primary {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: #ffffff;
+}
+
+.zotero-ctx-btn.primary:hover {
+  background: var(--primary-dark);
+}
+
+.zotero-ctx-btn.active {
+  background: var(--primary-bg);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* 3. Quick Academic Filter Chips & Collection Bar */
+.quick-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-light);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.quick-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.quick-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.quick-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.quick-chip.active {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.zotero-collection-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.zotero-collection-select {
+  height: 26px !important;
+  font-size: 11.5px !important;
+  max-width: 210px;
+  padding: 0 8px !important;
+  border-radius: var(--radius-sm) !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface-subtle) !important;
+  color: var(--text) !important;
+}
+
+.btn-collection-plan {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-collection-plan:hover {
+  background: var(--primary-solid);
+  color: #ffffff;
+}
+
+/* 4. Quick Add Parser Preview & Card Polish */
+.quick-add-input-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.quick-add-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 0 2px;
+}
+
+.quick-parse-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--primary-bg);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+}
+
+.quick-parse-chip.kind-priority {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+
+.quick-parse-chip.kind-date {
+  background: var(--academic-blue-bg);
+  color: var(--academic-blue);
+  border-color: var(--academic-blue-border);
+}
+
+.quick-parse-chip.kind-tag {
+  background: var(--academic-purple-bg);
+  color: var(--academic-purple);
+  border-color: rgba(124, 58, 237, 0.25);
+}
+
+.subtask-progress-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.subtask-progress-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.card-subtasks-container.is-collapsed {
+  display: none;
+}
+
+.task-card.is-timing {
+  border-color: var(--success-border) !important;
+  box-shadow: 0 0 0 1px var(--success-border), var(--shadow-sm) !important;
+}
+
+.task-card.is-kb-focused {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.live-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-quick-reschedule {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.task-card:hover .task-quick-reschedule,
+.task-card:focus-within .task-quick-reschedule {
+  opacity: 1;
+}
+
+.btn-quick-reschedule {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.btn-quick-reschedule:hover {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+.btn-expand-completed {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-expand-completed:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* 5. Literature Grouped List */
+.lit-group-section {
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  box-shadow: var(--shadow-xs);
+}
+
+.lit-group-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.lit-group-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.lit-group-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lit-group-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.lit-group-progress-badge,
+.lit-group-study-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+
+.lit-group-study-badge {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.lit-group-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 3px;
+}
+
+.lit-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.lit-group-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.lit-group-btn:hover {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+/* 6. Eisenhower 4-Quadrant Matrix View */
+#matrix-view {
+  height: 100%;
+  width: 100%;
+}
+
+.matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(220px, 1fr));
+  gap: 14px;
+  height: 100%;
+}
+
+.matrix-quadrant {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  min-height: 0;
+}
+
+.matrix-quadrant-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.matrix-quadrant-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.matrix-quadrant-heading h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.matrix-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+}
+
+.matrix-quadrant.urgent-important .matrix-badge {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.matrix-quadrant.important-not-urgent .matrix-badge {
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+
+.matrix-quadrant.urgent-not-important .matrix-badge {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.matrix-quadrant.later .matrix-badge {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.matrix-quadrant-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.matrix-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.matrix-quick-add-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.matrix-quick-add-btn:hover {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: #ffffff;
+}
+
+.matrix-quadrant-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.matrix-quadrant-body.drag-over {
+  background: var(--primary-bg);
+  outline: 2px dashed var(--primary);
+  outline-offset: -3px;
+}
+
+.matrix-empty {
+  margin: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* 7. Calendar & Analytics Dashboard Polish */
+.calendar-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.calendar-day-add {
+  opacity: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calendar-day:hover .calendar-day-add {
+  opacity: 1;
+}
+
+.calendar-day-add:hover {
+  background: var(--primary-solid);
+  color: #ffffff;
+  border-color: var(--primary-solid);
+}
+
+.btn-calendar-today {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-calendar-today:hover {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+.stats-header-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stats-header-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.stats-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-stats-report {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-stats-report:hover {
+  background: var(--primary-solid);
+  color: #ffffff;
+}
+
+.stats-ring-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.stats-ring-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+}
+
+.stats-ring-track {
+  stroke: var(--border-light);
+}
+
+.stats-ring-fill {
+  stroke: var(--primary-solid);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s var(--ease-spring);
+}
+
+.stats-ring-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-ring-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.stats-ring-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chart-bar-track {
+  height: 110px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.chart-bar {
+  min-height: 6px !important;
+  max-height: 100%;
+}
+
+/* 8. Command Palette Modal */
+.command-palette-dialog {
+  border: none;
+  padding: 0;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  width: min(560px, 92vw);
+  box-shadow: var(--shadow-xl);
+  border: 1px solid var(--border);
+  margin: 10vh auto auto;
+  overflow: hidden;
+}
+
+.command-palette-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(3px);
+}
+
+.command-palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.command-palette-input-row input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+
+.command-kbd {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.command-palette-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.command-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.command-palette-item:hover,
+.command-palette-item.active {
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+
+.command-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-item-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.command-palette-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.command-palette-footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-light);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 9. Batch Bar Enhanced Buttons */
+.batch-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.batch-btn.reschedule,
+.batch-btn.priority,
+.batch-btn.sync-note {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.batch-btn.reschedule:hover,
+.batch-btn.priority:hover,
+.batch-btn.sync-note:hover {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+/* 10. Companion Subwindow Mode (460px compact layout) */
+body.subwindow-mode .zotero-context-bar {
+  padding: 6px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+body.subwindow-mode .zotero-ctx-meta {
+  display: none;
+}
+
+body.subwindow-mode .quick-filter-bar {
+  padding: 6px 12px;
+}
+
+body.subwindow-mode .matrix-grid {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto;
+}
+
+@media (max-width: 768px) {
+  .matrix-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+  }
+
+  .zotero-context-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 8px 12px;
+  }
+
+  .quick-filter-bar {
+    padding: 6px 12px;
+  }
+
+  .stats-ring-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

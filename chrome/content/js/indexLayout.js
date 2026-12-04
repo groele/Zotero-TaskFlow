@@ -8,6 +8,8 @@
       titleEl.textContent = '日历视图';
     } else if (view === 'kanban') {
       titleEl.textContent = '看板分栏';
+    } else if (view === 'matrix') {
+      titleEl.textContent = '四象限矩阵';
     } else if (view === 'stats') {
       titleEl.textContent = '统计分析';
     } else {

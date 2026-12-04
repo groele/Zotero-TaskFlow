@@ -5,7 +5,7 @@
 
 import { TaskFlowLiteratureTasks } from './literatureTasks';
 import { TaskFlowItemPane } from '../itemPane';
-import type { TaskRecord, ZoteroCollectionLike, ZoteroItemLike } from '../types/models';
+import type { ActiveZoteroContext, TaskRecord, ZoteroCollectionLike, ZoteroItemLike } from '../types/models';
 import {
   buildLiteratureTask,
   addLiteratureReadingTask,
@@ -24,6 +24,11 @@ import {
   tagItemOnTaskEvent,
   refreshLinkedLiterature
 } from './literature/literatureSync';
+import {
+  getRichActiveContext,
+  formatItemCitation,
+  syncBatchChildNotes
+} from './literature/zoteroContext';
 
 export class TaskFlowLiterature extends TaskFlowLiteratureTasks {
   buildLiteratureTask(
@@ -97,6 +102,22 @@ export class TaskFlowLiterature extends TaskFlowLiteratureTasks {
 
   refreshLinkedLiterature(itemIDs: Set<unknown> | null = null, removed: Array<{ key: string; libraryID: number }> = []): Promise<number> {
     return refreshLinkedLiterature(this, itemIDs, removed);
+  }
+
+  getRichActiveContext(win: Window | null = null): Promise<ActiveZoteroContext> {
+    return getRichActiveContext(this, win);
+  }
+
+  formatItemCitation(
+    reference: unknown,
+    libraryID?: unknown,
+    style: 'text' | 'bibtex' | 'markdown' = 'text'
+  ): Promise<string> {
+    return formatItemCitation(reference, libraryID, style);
+  }
+
+  syncBatchChildNotes(refs: Array<{ key: string; libraryID?: unknown }>): Promise<{ synced: number; skipped: number }> {
+    return syncBatchChildNotes(this, refs);
   }
 
   registerItemPaneSection(): void {

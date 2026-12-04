@@ -1,5 +1,6 @@
 import type {
   ActiveTimerRecord,
+  ActiveZoteroContext,
   CustomTagRecord,
   CustomTemplateRecord,
   DiagnosticRecord,
@@ -74,6 +75,7 @@ export interface TaskFlowHostLike {
   _cachedData: TaskFlowData | null;
   _shuttingDown?: boolean;
   _menuManagerId?: unknown;
+  _collectionMenuManagerId?: unknown;
   _paneDeleted?: TaskRecord[];
   _paneUndoTimer?: ReturnType<typeof setTimeout> | null;
   _uiClients?: Set<Window>;
@@ -110,9 +112,13 @@ export interface TaskFlowHostLike {
     id: number | string;
     key: string;
     name: string;
+    path?: string;
     parentID: number | string | null | undefined;
     itemCount: number;
   }>;
+  getRichActiveContext?(win?: Window | null): Promise<ActiveZoteroContext>;
+  formatItemCitation?(reference: unknown, libraryID?: unknown, style?: 'text' | 'bibtex' | 'markdown'): Promise<string>;
+  syncBatchChildNotes?(refs: Array<{ key: string; libraryID?: unknown }>): Promise<{ synced: number; skipped: number }>;
   triggerTaskFlowOpen(win?: Window | null): void;
   openTaskFlow(options?: Record<string, unknown>, targetWindow?: Window | null): void;
   openTodolist(options?: Record<string, unknown>, targetWindow?: Window | null): void;

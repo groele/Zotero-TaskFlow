@@ -343,12 +343,16 @@
         background:color-mix(in srgb,var(--td-blue) 14%,transparent);
         border-color:color-mix(in srgb,var(--td-blue) 40%,transparent);
       }
-      .td-pane-wrap :is(.td-task-edit,.td-task-pdf,.td-task-locate):hover:not(:disabled),
+      .td-pane-wrap :is(.td-task-edit,.td-task-pdf,.td-task-locate,.td-task-timer):hover:not(:disabled),
       .td-pane-wrap .td-reschedule summary:hover {
         color:var(--fill-primary,CanvasText);
         background:var(--td-hover);
         border-color:var(--td-line);
       }
+      .td-pane-wrap .td-task-timer.is-running { color:var(--td-green); background:color-mix(in srgb,var(--td-green) 11%,transparent); border-color:color-mix(in srgb,var(--td-green) 32%,transparent); font-weight:600; }
+      .td-pane-wrap .td-study-time-chip { font-size:.82em; padding:1px 6px; border-radius:999px; color:var(--td-blue); background:color-mix(in srgb,var(--td-blue) 10%,transparent); font-weight:500; }
+      .td-pane-wrap .td-subtask-quick-input { width:100%; margin-top:2px; padding:3px 6px; border:1px dashed var(--td-line); border-radius:4px; background:transparent; font-size:.86em; color:var(--fill-primary,CanvasText); }
+      .td-pane-wrap .td-subtask-quick-input:focus { border-style:solid; border-color:var(--td-blue); background:var(--material-background,Field); outline:none; }
       .td-pane-wrap .td-quick-label { display:block; margin:2px 0 -4px; font-weight:600; font-size:.92em; color:var(--fill-secondary,GrayText); }
       .td-pane-wrap .td-quick-box button.td-quick-submit,
       .td-pane-wrap button.td-quick-submit {
@@ -378,7 +382,15 @@
       Zotero.logError?.("[TaskFlow] Failed to inject itemPane styles: " + e);
     }
   }
-  function renderHeaderCard(doc, total, done, pct, showProgressBar) {
+  function formatStudyDuration(ms) {
+    if (!ms || ms < 6e4) return ms >= 1e3 ? `${Math.floor(ms / 1e3)}s` : "";
+    const mins = Math.round(ms / 6e4);
+    if (mins < 60) return `${mins}m`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${h}h ${m}m` : `${h}h`;
+  }
+  function renderHeaderCard(doc, total, done, pct, showProgressBar, totalStudyMs = 0) {
     const headerCard = createEl(doc, "div", "td-header-card");
     const headerTop = createEl(doc, "div", "td-header-top");
     let statusText = "暂无待办";
@@ -394,6 +406,12 @@
     }
     const statusBadge = createEl(doc, "span", badgeClass, statusText);
     headerTop.appendChild(statusBadge);
+    const studyLabel = formatStudyDuration(totalStudyMs);
+    if (studyLabel) {
+      const studyChip = createEl(doc, "span", "td-study-time-chip", `⏱ ${studyLabel}`);
+      studyChip.title = `本文献累计专注研读时长：${studyLabel}`;
+      headerTop.appendChild(studyChip);
+    }
     if (total > 0) {
       const pctSpan = createEl(doc, "span", "td-progress-pct", `${pct}%`);
       headerTop.appendChild(pctSpan);
@@ -457,11 +475,20 @@
       "click",
       async () => {
         if (btnSyncNote.disabled) return;
-        const note = await host.syncTasksToChildNote(target.id || target);
-        if (note) {
-          host.showNotice("同步成功", "已更新文献子笔记研读清单");
-        } else {
-          host.showNotice("跳过同步", "只读条目或未找到任务清单，跳过同步");
+        btnSyncNote.disabled = true;
+        const prevText = btnSyncNote.textContent;
+        btnSyncNote.textContent = "同步中...";
+        try {
+          const note = await host.syncTasksToChildNote(target.id || target);
+          if (note) {
+            btnSyncNote.textContent = "已同步 ✓";
+            host.showNotice("同步成功", "已更新文献子笔记研读清单");
+          } else {
+            btnSyncNote.textContent = prevText;
+            host.showNotice("跳过同步", "只读条目或未找到任务清单，跳过同步");
+          }
+        } finally {
+          btnSyncNote.disabled = false;
         }
       },
       void 0,
@@ -1058,7 +1085,7 @@
     }
     return menu;
   }
-  function renderTaskControls(doc, task, _target, host, state, signal) {
+  function renderTaskControls(doc, task, _target, host, state, signal, activeTimers) {
     const controls = createEl(doc, "div", "td-task-controls");
     if (task.zoteroItemKey) {
       const locateButton = createEl(doc, "button", "td-task-locate", "↗ Zotero");
@@ -1099,6 +1126,56 @@
     );
     controls.appendChild(editBtn);
     if (!task.completed) {
+      const isRunning = Boolean(activeTimers && Object.hasOwn(activeTimers, task.id) && activeTimers[task.id]);
+      const timerBtn = createEl(
+        doc,
+        "button",
+        `td-task-timer ${isRunning ? "is-running" : ""}`,
+        isRunning ? "⏸ 计时中" : "⏱ 计时"
+      );
+      timerBtn.type = "button";
+      timerBtn.title = isRunning ? "停止并记录本次研读时长" : "开始记录本任务的研读时长";
+      addAbortableListener(
+        timerBtn,
+        "click",
+        async (e) => {
+          e.stopPropagation();
+          if (timerBtn.disabled) return;
+          timerBtn.disabled = true;
+          try {
+            if (isRunning) {
+              const active = activeTimers?.[task.id];
+              await host.saveData({
+                timerAction: {
+                  type: "stop",
+                  taskId: task.id,
+                  sessionId: active?.sessionId,
+                  startTime: active?.startTime,
+                  stoppedAt: Date.now()
+                }
+              });
+              host.showNotice("研读计时已停止", `已记录《${task.title.slice(0, 18)}》专注时长`);
+            } else {
+              await host.saveData({
+                timerAction: {
+                  type: "start",
+                  taskId: task.id,
+                  timer: { sessionId: "sess_" + Date.now(), startTime: Date.now(), elapsed: 0 }
+                }
+              });
+              host.showNotice("开始研读计时", `正在追踪《${task.title.slice(0, 18)}》`);
+            }
+            state?.refresh?.();
+          } catch (error) {
+            host.showNotice("计时操作失败", String(error));
+          } finally {
+            timerBtn.disabled = false;
+          }
+        },
+        void 0,
+        signal
+      );
+      controls.appendChild(timerBtn);
       const rescheduleMenu = renderRescheduleMenu(doc, task, state, host, signal);
       controls.appendChild(rescheduleMenu);
     }
@@ -1239,7 +1316,7 @@
       host.showNotice("恢复失败", String(error));
     }
   }
-  function renderTaskList(doc, tasks, target, host, state, signal) {
+  function renderTaskList(doc, tasks, target, host, state, signal, activeTimers) {
     const taskList = createEl(doc, "div", "td-task-list");
     const showSubtasks = Boolean(host.getPref("itemPaneShowSubtasks", true));
     for (const t of tasks) {
@@ -1299,7 +1376,7 @@
       );
       row.appendChild(delBtn);
       taskCard.appendChild(row);
-      const controls = renderTaskControls(doc, t, target, host, state, signal);
+      const controls = renderTaskControls(doc, t, target, host, state, signal, activeTimers);
       let subList = null;
       if (Array.isArray(t.subtasks) && t.subtasks.length > 0) {
         const doneSubs = t.subtasks.filter((s) => s.completed).length;
@@ -1345,6 +1422,43 @@
           subRow.appendChild(subCheck);
           subRow.appendChild(subSpan);
           currentSubList.appendChild(subRow);
+        }
+        if (!t.completed) {
+          const quickSub = createEl(doc, "input", "td-subtask-quick-input");
+          quickSub.type = "text";
+          quickSub.placeholder = "+ 添加子任务步骤 (Enter)";
+          quickSub.setAttribute("aria-label", `为 ${t.title} 添加子任务`);
+          addAbortableListener(
+            quickSub,
+            "keydown",
+            async (rawEvent) => {
+              const ev = rawEvent;
+              if (ev.key !== "Enter") return;
+              ev.preventDefault();
+              ev.stopPropagation();
+              const title = quickSub.value.trim();
+              if (!title || quickSub.disabled) return;
+              quickSub.disabled = true;
+              try {
+                await host.updateTaskState(t.id, (current) => ({
+                  subtasks: [
+                    ...current.subtasks || [],
+                    { id: "sub_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), title, completed: false }
+                  ]
+                }));
+                if (host.getPref("autoSyncChildNote", true) && host.getPref("childNoteAutoUpdateOnSubtask", true)) {
+                  await host.syncTasksToChildNote(target, null, { silent: true });
+                }
+                state?.refresh?.();
+              } catch (error) {
+                quickSub.disabled = false;
+                host.showNotice("添加子任务失败", String(error));
+              }
+            },
+            void 0,
+            signal
+          );
+          currentSubList.appendChild(quickSub);
         }
       }
       taskCard.appendChild(controls);
@@ -1496,6 +1610,10 @@
             const total = tasks.length;
             const done = total - uncompletedTasks.length;
             const pct = total > 0 ? Math.round(done / total * 100) : 0;
+            const totalStudyMs = tasks.reduce(
+              (sum, t) => sum + (t.timeEntries || []).reduce((s, e) => s + (e.duration || 0), 0),
+              0
+            );
             setSectionSummary?.(total ? `${total} 项待办 · ${done}/${total} 完成` : "展开后快速新建");
             const wrapper = createEl(document, "div", "td-pane-wrap");
             const itemSignal = ensureItemController(state, document, target.key || null, target.libraryID || null);
@@ -1505,7 +1623,7 @@
             }
             setupPaneDragAndDrop(wrapper, target, host, state, itemSignal);
             const showProgressBar = Boolean(host.getPref("itemPaneShowProgressBar", true));
-            wrapper.appendChild(renderHeaderCard(document, total, done, pct, showProgressBar));
+            wrapper.appendChild(renderHeaderCard(document, total, done, pct, showProgressBar, totalStudyMs));
             for (const el of renderQuickAddSection(document, target, host, state, uncompletedTasks, itemSignal)) {
               wrapper.appendChild(el);
             }
@@ -1515,7 +1633,7 @@
               wrapper.appendChild(renderEmptyCard(document, target, host, state, profile.select, itemSignal));
             }
             if (total > 0) {
-              wrapper.appendChild(renderTaskList(document, tasks, target, host, state, itemSignal));
+              wrapper.appendChild(renderTaskList(document, tasks, target, host, state, itemSignal, data.activeTimers));
             }
             if (host._paneDeleted?.length) {
               const undoBtn = createEl(document, "button", "td-subtask-toggle", "撤销删除（8 秒内）");

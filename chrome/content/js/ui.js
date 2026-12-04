@@ -5,8 +5,13 @@ const UI = {
   currentFilter: 'all',
   currentSearch: '',
   currentPriorityFilter: 'all',
+  currentCategoryFilter: 'all',
+  currentAcademicFilter: 'all',
   currentSortOrder: 'dueDate',
   currentTheme: 'light',
+  groupByLiterature: false,
+  _expandedSubtasks: new Map(),
+  _showAllCompleted: false,
 
   // Initialize UI
   async init() {
@@ -54,6 +59,15 @@ const UI = {
     // Initialize keyboard shortcuts
     Shortcuts.init();
 
+    // Start live focus timer ticker & load Zotero context asynchronously
+    this.startLiveTimerTicker?.();
+    if (typeof ZoteroBridge !== 'undefined' && ZoteroBridge.isZotero) {
+      Promise.resolve(ZoteroBridge.getActiveContext?.())
+        .then(ctx => { if (ctx) this.updateZoteroContextBar?.(ctx); })
+        .catch(() => {});
+      Promise.resolve(this.populateZoteroCollections?.()).catch(() => {});
+    }
+
     // Load templates
     await Templates.loadCustomTemplates();
 
@@ -91,6 +105,10 @@ const UI = {
     }
     this.render();
     this.updateBatchBar();
+    this.updateActiveFocusPill?.();
+    if (this._latestZoteroContext && typeof this.updateZoteroContextBar === 'function' && typeof ZoteroBridge !== 'undefined' && ZoteroBridge.isZotero) {
+      Promise.resolve(ZoteroBridge.getActiveContext?.()).then(ctx => { if (ctx) this.updateZoteroContextBar(ctx); }).catch(() => {});
+    }
   },
 
   // Check for pending task from context menu

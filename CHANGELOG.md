@@ -1,5 +1,16 @@
 # Changelog
 
+## 17.1.0 - 2026-12-04
+
+### Architecture, Performance, UX & Deep Zotero Integration
+- **Deep Zotero Context & Services (`src/modules/literature/zoteroContext.ts`)**: Added real-time Zotero library/reader context tracking (`TASKFLOW_ACTIVE_CONTEXT`), hierarchical Zotero collection paths, native QuickCopy/BibTeX/Markdown citation formatting, batch child note synchronization, and Zotero collection context-menu plan generation.
+- **Enhanced ItemPane (`src/itemPane/`)**: Added inline study timer toggle (`⏱ 计时` / `⏸ 计时中`), header cumulative study-time pill, immediate sync feedback, and inline subtask quick-add directly inside Zotero's right-hand item pane.
+- **Workbench UI, Performance & Power Workflows (`chrome/content/`)**:
+  - Added incremental keyed DOM card reuse, fast field-level storage diffing, and automatic folding for completed task lists (> 30 items).
+  - Added `QuickParser` natural-language quick entry (`!高`, `@明天`, `#标签`, `~研读`) with live parse preview chips.
+  - Added `Ctrl+K` Command Palette (`CommandPalette`), one-click Markdown Weekly Research Report generator, live header focus timer pill, live Zotero context bar, academic quick-filter chips, Zotero collection filter/plan bar, Literature-Grouped view (`G`), Eisenhower 4-Quadrant Matrix view (`5`) with drag-and-drop, keyboard navigation (`J`/`K`/`X`/`O`/`L`), and enhanced batch bar (reschedule, priority, batch note sync).
+  - Upgraded Calendar (today jump, per-day `+` quick-add) and Analytics Dashboard (SVG completion ring, normalized trend bars, study hours & academic distribution).
+
 ## 17.0.2 - 2026-11-29
 
 ### UI & Localization Polish

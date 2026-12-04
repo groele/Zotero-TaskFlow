@@ -22,6 +22,8 @@ interface BridgePayload {
   collectionID?: unknown;
   mode?: string;
   format?: string;
+  style?: 'text' | 'bibtex' | 'markdown';
+  refs?: Array<{ key: string; libraryID?: unknown }>;
 }
 
 export function setupHostMessageBridge(
@@ -153,7 +155,7 @@ export function setupHostMessageBridge(
         return;
       }
 
-      // F. Request active item from library or reader
+      // F. Request active item or rich Zotero context from library/reader
       if (data.type === 'TASKFLOW_GET_ACTIVE_ITEM' || data.type === 'TODOLIST_GET_ACTIVE_ITEM') {
         const activeItem = host.getCurrentActiveItem(window);
         replyResult({
@@ -161,6 +163,40 @@ export function setupHostMessageBridge(
           requestId: data.requestId,
           item: activeItem ? serializeLiteratureItem(activeItem) : null
         });
+        return;
+      }
+
+      if (data.type === 'TASKFLOW_GET_CONTEXT') {
+        const context = host.getRichActiveContext ? await host.getRichActiveContext(window) : null;
+        if (data.requestId) {
+          replyResult({ type: 'TASKFLOW_GET_CONTEXT_RESULT', requestId: data.requestId, context });
+        }
+        return;
+      }
+
+      if (data.type === 'TASKFLOW_FORMAT_CITATION' && data.key) {
+        const citation = host.formatItemCitation
+          ? await host.formatItemCitation(data.key, data.libraryID, data.style || 'text')
+          : '';
+        if (data.requestId) {
+          replyResult({ type: 'TASKFLOW_FORMAT_CITATION_RESULT', requestId: data.requestId, citation });
+        }
+        return;
+      }
+
+      if (data.type === 'TASKFLOW_CREATE_FROM_READER') {
+        await host.createTaskFromReader(window);
+        if (data.requestId) {
+          replyResult({ type: 'TASKFLOW_CREATE_FROM_READER_RESULT', requestId: data.requestId, success: true });
+        }
+        return;
+      }
+
+      if (data.type === 'TASKFLOW_SYNC_BATCH_NOTES' && Array.isArray(data.refs)) {
+        const result = host.syncBatchChildNotes ? await host.syncBatchChildNotes(data.refs) : { synced: 0, skipped: 0 };
+        if (data.requestId) {
+          replyResult({ type: 'TASKFLOW_SYNC_BATCH_NOTES_RESULT', requestId: data.requestId, ...result });
+        }
         return;
       }
 

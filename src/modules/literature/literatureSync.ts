@@ -29,11 +29,17 @@ export async function syncTasksToChildNote(
     const total = allTasks.length;
     const completed = allTasks.filter((t: TaskRecord) => t.completed).length;
     const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+    const totalStudyMs = allTasks.reduce(
+      (sum: number, t: TaskRecord) => sum + (t.timeEntries || []).reduce((s, e) => s + (e.duration || 0), 0),
+      0
+    );
+    const studyMin = Math.round(totalStudyMs / 60000);
+    const studyLabel = studyMin >= 60 ? `${Math.floor(studyMin / 60)}h ${studyMin % 60}m` : studyMin > 0 ? `${studyMin}m` : '';
 
     let noteHtml = `<h1>${escapeHtml(host.getPref('childNoteTitle', '📝 [TaskFlow] 研读清单与进度'))}</h1>`;
     noteHtml += `<p><strong>文献：</strong>${escapeHtml(meta.title)} (${escapeHtml(meta.authors)} ${escapeHtml(meta.year)})</p>`;
-    noteHtml += `<p><strong>研读进度：</strong>${completed}/${total} 已完成 (<strong>${percent}%</strong>) | 更新于：${new Date().toLocaleString()}</p>`;
-    noteHtml += `<div style="background:#e2e8f0;border-radius:4px;height:10px;width:100%;margin:8px 0;overflow:hidden;"><div style="background:#059669;height:10px;width:${percent}%;"></div></div>`;
+    noteHtml += `<p><strong>研读进度：</strong>${completed}/${total} 已完成 (<strong>${percent}%</strong>)${studyLabel ? ` · 累计专注：<strong>${escapeHtml(studyLabel)}</strong>` : ''} | 更新于：${new Date().toLocaleString()}</p>`;
+    noteHtml += `<div style="background:#e2e8f0;border-radius:4px;height:8px;width:100%;margin:8px 0;overflow:hidden;"><div style="background:#245ac7;height:8px;width:${percent}%;"></div></div>`;
 
     if (total === 0) {
       noteHtml += `<p><em>暂无关联待办事项。可通过 TaskFlow 插件或侧边栏添加研读计划。</em></p>`;
@@ -42,8 +48,9 @@ export async function syncTasksToChildNote(
       for (const t of allTasks) {
         const checkMark = t.completed ? '☑' : '☐';
         const statusStyle = t.completed ? 'text-decoration:line-through;color:#64748b;' : 'font-weight:600;';
+        const prioBadge = t.priority === 'high' ? ' <span style="color:#b42318;font-size:11px;">[高优]</span>' : '';
         const dueInfo = t.dueDate ? ` <span style="font-size:11px;color:#d97706;">(截止: ${escapeHtml(t.dueDate)})</span>` : '';
-        noteHtml += `<li>${checkMark} <span style="${statusStyle}">${escapeHtml(t.title)}</span>${dueInfo}`;
+        noteHtml += `<li>${checkMark} <span style="${statusStyle}">${escapeHtml(t.title)}</span>${prioBadge}${dueInfo}`;
         if (host.getPref('childNoteIncludeSubtasks', true) && t.subtasks && t.subtasks.length > 0) {
           noteHtml += `<ul>`;
           for (const sub of t.subtasks) {

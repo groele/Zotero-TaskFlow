@@ -17,13 +17,30 @@ const Calendar = {
 
   // Setup event listeners
   setupEventListeners() {
-    document.getElementById('btn-prev-month').addEventListener('click', () => {
+    document.getElementById('btn-prev-month')?.addEventListener('click', () => {
       this.prevMonth();
     });
 
-    document.getElementById('btn-next-month').addEventListener('click', () => {
+    document.getElementById('btn-next-month')?.addEventListener('click', () => {
       this.nextMonth();
     });
+
+    const header = document.querySelector('#calendar-view .calendar-header');
+    if (header && !document.getElementById('btn-calendar-today')) {
+      const todayBtn = document.createElement('button');
+      todayBtn.id = 'btn-calendar-today';
+      todayBtn.type = 'button';
+      todayBtn.className = 'btn-calendar-today';
+      todayBtn.textContent = '今天';
+      todayBtn.title = '跳转到本月';
+      todayBtn.addEventListener('click', () => {
+        const now = new Date();
+        this.currentYear = now.getFullYear();
+        this.currentMonth = now.getMonth();
+        this.render();
+      });
+      header.appendChild(todayBtn);
+    }
   },
 
   // Go to previous month
@@ -104,10 +121,24 @@ const Calendar = {
     dayElement.className = 'calendar-day';
     dayElement.dataset.date = dateStr;
 
+    const dayHeader = document.createElement('div');
+    dayHeader.className = 'calendar-day-header';
     const dayNumber = document.createElement('span');
     dayNumber.className = 'calendar-day-number';
     dayNumber.textContent = day;
-    dayElement.appendChild(dayNumber);
+    dayHeader.appendChild(dayNumber);
+
+    const addDayBtn = document.createElement('button');
+    addDayBtn.type = 'button';
+    addDayBtn.className = 'calendar-day-add';
+    addDayBtn.textContent = '+';
+    addDayBtn.title = `在 ${dateStr} 新建任务`;
+    addDayBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (typeof Modal !== 'undefined') Modal.openAdd({ dueDate: dateStr });
+    });
+    dayHeader.appendChild(addDayBtn);
+    dayElement.appendChild(dayHeader);
 
     if (isOtherMonth) {
       dayElement.classList.add('other-month');

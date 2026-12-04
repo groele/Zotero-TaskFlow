@@ -4,8 +4,17 @@
   "capturedAt": "2026-11-06",
   "debtCleared": true,
   "note": "Known §5.9 debt. Listed files may stay at or below the recorded line count, but must never grow; any other source file above 360 lines fails the guard. Remove an entry only after splitting that module below 360 lines. Every entry must still exist and must still exceed the ceiling - stale entries are rejected by the baseline integrity test.",
-  "lastReleasedVersion": "17.0.2",
+  "lastReleasedVersion": "17.1.0",
   "splitHistory": [
+    {
+      "version": "17.1.0",
+      "date": "2026-12-04",
+      "resolved": [
+        "Added deep Zotero context service (src/modules/literature/zoteroContext.ts): real-time reader/selection context broadcast, collection hierarchy paths, QuickCopy/BibTeX/Markdown citations, and batch child note sync",
+        "Enhanced ItemPane with live reading timer toggle, header study-time chip, and inline quick subtask creation",
+        "Overhauled workbench UI & performance: incremental keyed DOM reuse, completed-list folding, natural-language quick parser, Ctrl+K command palette, Eisenhower 4-quadrant matrix view, literature-grouped view, live focus pill, enhanced batch actions, and SVG analytics dashboard"
+      ]
+    },
     {
       "version": "17.0.2",
       "date": "2026-11-29",

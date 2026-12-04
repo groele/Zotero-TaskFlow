@@ -33,7 +33,29 @@ const UIDelegation = {
     }
 
     const taskCard = e.target.closest('.task-card');
-    if (!taskCard) return;
+    if (!taskCard) {
+      if (e.target.closest('.btn-expand-completed')) {
+        this._showAllCompleted = true;
+        this.render();
+        return;
+      }
+      const litBtn = e.target.closest('.lit-group-btn');
+      if (litBtn && typeof ZoteroBridge !== 'undefined') {
+        const action = litBtn.dataset.litAction;
+        const key = litBtn.dataset.key;
+        const lib = Number(litBtn.dataset.lib) || 1;
+        const pdf = litBtn.dataset.pdf;
+        if (action === 'pdf') ZoteroBridge.openPdf(pdf || key, lib);
+        else if (action === 'locate') ZoteroBridge.locateItem(key, lib);
+        else if (action === 'sync') {
+          this.showToast('正在同步至文献笔记...');
+          ZoteroBridge.syncChildNote(key, lib).then(res => {
+            if (res?.success) this.showToast('已同步至文献笔记');
+          });
+        }
+      }
+      return;
+    }
 
     const taskId = taskCard.dataset.taskId;
 
@@ -70,6 +92,34 @@ const UIDelegation = {
         this.currentSearch = text;
         this.render();
       }
+      return;
+    }
+
+    // Subtask collapse/expand toggle (zero full rerender)
+    const subToggle = e.target.closest('.subtask-progress-toggle');
+    if (subToggle) {
+      e.stopPropagation();
+      this._expandedSubtasks ||= new Map();
+      const currentlyExpanded = subToggle.getAttribute('aria-expanded') === 'true';
+      const next = !currentlyExpanded;
+      this._expandedSubtasks.set(taskId, next);
+      subToggle.setAttribute('aria-expanded', String(next));
+      const arrow = subToggle.querySelector('.subtask-toggle-arrow');
+      if (arrow) arrow.textContent = next ? '▾' : '▸';
+      taskCard.querySelector('.card-subtasks-container')?.classList.toggle('is-collapsed', !next);
+      return;
+    }
+
+    // Quick inline reschedule pill
+    const rescheduleBtn = e.target.closest('.btn-quick-reschedule');
+    if (rescheduleBtn) {
+      e.stopPropagation();
+      const days = Number(rescheduleBtn.dataset.days || 0);
+      const target = new Date();
+      target.setDate(target.getDate() + days);
+      const dueDate = Utils.toDateISO(target);
+      await TaskManager.updateTask(taskId, { dueDate });
+      this.showToast(`已调整截止日期：${Utils.formatRelativeDate(dueDate) || dueDate}`);
       return;
     }
 
@@ -193,20 +243,27 @@ const UIDelegation = {
       e.stopPropagation();
       const task = TaskManager.getTaskById(taskId);
       if (task) {
+        const style = e.shiftKey ? 'bibtex' : (e.altKey ? 'markdown' : 'text');
         let citation = '';
-        if (task.zoteroAuthors && task.zoteroYear) {
-          citation = `${task.zoteroAuthors} (${task.zoteroYear}). ${task.zoteroItemTitle || task.title}`;
-        } else if (task.zoteroItemTitle) {
-          citation = `《${task.zoteroItemTitle}》`;
-        } else {
-          citation = task.title;
+        if (typeof ZoteroBridge !== 'undefined' && ZoteroBridge.isZotero && ZoteroBridge.formatCitation) {
+          citation = await ZoteroBridge.formatCitation(task.zoteroUri || task.zoteroItemKey, task.zoteroLibraryID, style);
+        }
+        if (!citation) {
+          if (task.zoteroAuthors && task.zoteroYear) {
+            citation = `${task.zoteroAuthors} (${task.zoteroYear}). ${task.zoteroItemTitle || task.title}`;
+          } else if (task.zoteroItemTitle) {
+            citation = `《${task.zoteroItemTitle}》`;
+          } else {
+            citation = task.title;
+          }
         }
         if (typeof Advanced !== 'undefined' && Advanced.copyToClipboard) {
-          Advanced.copyToClipboard(citation);
+          await Advanced.copyToClipboard(citation);
         } else if (navigator.clipboard) {
-          navigator.clipboard.writeText(citation);
+          await navigator.clipboard.writeText(citation);
         }
-        this.showToast(`已复制文献引用: ${citation.slice(0, 32)}${citation.length > 32 ? '…' : ''}`);
+        const styleLabel = style === 'bibtex' ? 'BibTeX ' : style === 'markdown' ? 'Markdown ' : '';
+        this.showToast(`已复制${styleLabel}文献引用: ${citation.slice(0, 32)}${citation.length > 32 ? '…' : ''}`);
       }
       return;
     }
@@ -318,6 +375,24 @@ const UIDelegation = {
       const taskId = kanbanTask.dataset.taskId;
       this.openTaskCard(taskId);
     }
+  },
+
+  async handleMatrixClick(e) {
+    const quickBtn = e.target.closest('.matrix-quick-add-btn');
+    if (quickBtn) {
+      e.stopPropagation();
+      const q = quickBtn.dataset.quadrant;
+      const today = Utils.toDateISO(new Date());
+      const nextWeek = new Date();
+      nextWeek.setDate(nextWeek.getDate() + 7);
+      const prefill = {
+        priority: q === 'do-first' || q === 'schedule' ? 'high' : (q === 'delegate' ? 'medium' : 'low'),
+        dueDate: q === 'do-first' || q === 'delegate' ? today : Utils.toDateISO(nextWeek)
+      };
+      Modal.openAdd(prefill);
+      return;
+    }
+    return this.handleKanbanClick(e);
   }
 };
 

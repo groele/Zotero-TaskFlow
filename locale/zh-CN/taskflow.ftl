@@ -168,11 +168,11 @@ taskflow-pref-release-info-footer =
     .aria-label = 版本信息
 taskflow-pref-release-title = 版本信息
 taskflow-pref-release-notes-label = 版本说明
-taskflow-pref-release-notes-content = 升级至 v17.0.2：修复设置面板未注册显示与 Fluent 命名空间/色板绑定缺陷，按 40px 基准线精修设置页排版，全面统一设置页、右侧详情栏与主看板为 Zotero 10 原生桌面审美。
+taskflow-pref-release-notes-content = 升级至 v17.1.0：深度重构主工作台 UI 与性能（增量 DOM 复用、自然语言快捷录入、Ctrl+K 命令面板、四象限矩阵、按文献聚合视图、SVG 效能仪表盘与科研周报），实时感知 Zotero 文献/阅读器上下文，强化 ItemPane 计时与行内子任务交互。
 taskflow-pref-build-date-label = 构建日期
-taskflow-pref-build-date-value = 2026-11-29
+taskflow-pref-build-date-value = 2026-12-04
 taskflow-pref-package-download-label = 最新安装包
-taskflow-pref-package-download-link = 下载 TaskFlow v17.0.2
+taskflow-pref-package-download-link = 下载 TaskFlow v17.1.0
 taskflow-pref-repository-label = 项目仓库
 taskflow-pref-repository-link = GitHub 仓库
 
