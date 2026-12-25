@@ -20,10 +20,10 @@ function required<T>(entry: T | undefined): T {
 function finishFocus(state: State, at: number) {
   if (!state.focus) return
   const { taskId, since } = state.focus
-  const task = required(state.tasks.find(t => t.id === taskId))
   if (at > since) {
     state.sessions.push({ taskId, start: since, end: at })
-    task.elapsed += at - since
+    if (taskId === null) state.freeElapsed = (state.freeElapsed ?? 0) + at - since
+    else required(state.tasks.find(t => t.id === taskId)).elapsed += at - since
   }
   state.focus = null
 }
@@ -42,7 +42,7 @@ function editTask(state: State, command: Extract<Command, { type: 'edit' }>, now
       if (state.focus?.taskId === task.id) finishFocus(state, now)
       task.completedAt ??= now
     } else {
-      check(c.stage !== 'todo' || state.focus?.taskId !== task.id, '请先停止专注再改为待读')
+      check(task.kind === 'todo' || c.stage !== 'todo' || state.focus?.taskId !== task.id, '请先停止专注再改为待读')
       delete task.completedAt
     }
     task.stage = c.stage
@@ -63,7 +63,9 @@ export function transition(before: State, command: Command, now: number): State 
   // Do not bill an interval twice if the system clock moves backwards during a switch.
   now = Math.max(now, before.focus?.since ?? 0, before.sessions.at(-1)?.end ?? 0)
   if (command.type === 'start' || command.type === 'stop' || command.type === 'edit') {
-    state.tasks = before.tasks.map(t => t.id === command.id || t.id === before.focus?.taskId ? { ...t } : t)
+    if (command.id !== null || before.focus?.taskId) {
+      state.tasks = before.tasks.map(t => t.id === command.id || t.id === before.focus?.taskId ? { ...t } : t)
+    }
     state.sessions = before.sessions.slice()
   }
   let index: Map<string, Paper> | undefined
@@ -177,6 +179,9 @@ export function transition(before: State, command: Command, now: number): State 
       check(expected.size === 0, stale)
       break
     }
+    case 'todo':
+      create('', command.title, undefined, command.planned).kind = 'todo'
+      break
     case 'create': {
       const { paper, projectId } = command
       if (projectId) project(projectId)
@@ -198,15 +203,28 @@ export function transition(before: State, command: Command, now: number): State 
       break
     case 'start': {
       if (state.focus?.taskId === command.id) break
+      if (command.id === null) {
+        finishFocus(state, now)
+        state.freeElapsed ??= 0
+        state.focus = { taskId: null, since: now, startedRevision: before.revision + 1 }
+        break
+      }
       const target = task(command.id)
       check(target.stage !== 'done', '已完成任务无法直接开始专注')
       finishFocus(state, now)
-      if (target.stage === 'todo') target.stage = 'skim'
-      state.focus = { taskId: target.id, since: now }
+      if (target.stage === 'todo' && target.kind !== 'todo') target.stage = 'skim'
+      state.focus = { taskId: target.id, since: now, startedRevision: before.revision + 1 }
       break
     }
     case 'stop':
       if (state.focus?.taskId === command.id) finishFocus(state, now)
+      break
+    case 'endFree':
+      if (state.focus?.taskId === null) {
+        state.sessions = before.sessions.slice()
+        finishFocus(state, now)
+      }
+      delete state.freeElapsed
       break
     case 'history': {
       const all = new Map(state.results.map(r => [r.id, r]))
@@ -239,7 +257,7 @@ export function transition(before: State, command: Command, now: number): State 
         check(existing.paperId === r.paperId && existing.kind === r.kind, '成果来源不一致')
         existing.title = r.title
       } else {
-        const current = state.focus && task(state.focus.taskId)
+        const current = state.focus?.taskId ? task(state.focus.taskId) : undefined
         const record = { id: r.id, title: r.title, paperId: r.paperId, kind: r.kind, createdAt: r.createdAt }
         if (!command.historical && current && current.paperId === r.paperId && (!r.taskId || r.taskId === current.id)) {
           state.results.push({ ...record, taskId: current.id })
@@ -256,8 +274,11 @@ export function transition(before: State, command: Command, now: number): State 
       } else delete r.taskId
       break
     }
+    case 'layout':
+      state.settings = { ...state.settings, windowed: command.windowed }
+      break
     case 'settings':
-      state.settings = { notes: command.notes, tags: command.tags }
+      state.settings = { ...state.settings, notes: command.notes, tags: command.tags }
       break
     default:
       throw new Error('不支持的工作台操作')

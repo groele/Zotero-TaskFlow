@@ -22,16 +22,18 @@ export function planningBar(ui:UI,tasks:Task[],parent:HTMLElement){
  const open=tasks.filter(t=>t.stage!=='done')
  const subsets={
   all:tasks,
+  daily:tasks.filter(t=>t.kind==='todo'),
   unscheduled:open.filter(t=>!t.planned),
   important:open.filter(t=>t.important),
   due:open.filter(t=>dueNow(t,ui.today)),
   done:tasks.filter(t=>t.stage==='done')
  }
- const labels={all:tr('全部','All'),unscheduled:tr('未排期','Unscheduled'),important:tr('重要','Important'),
+ const labels={all:tr('全部','All'),daily:tr('日常待办','To-dos'),unscheduled:tr('未排期','Unscheduled'),important:tr('重要','Important'),
   due:tr('到期','Due'),done:tr('已完成','Completed')}
  const tabs=el('div','task-tabs')
  const strip=el('div','filter-strip',tabs)
  for(const key of Object.keys(labels) as (keyof typeof subsets)[]){
+  if(key==='daily'&&ui.page==='project')continue
   const tab=button(labels[key],()=>{
    if(ui.taskFilter===key)return
    ui.taskFilter=key

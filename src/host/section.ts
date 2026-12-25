@@ -1,4 +1,5 @@
 import type { WorkbenchAPI, Stage, State } from '../research/contract'
+import { quickTodo,quickStyle } from './quick-todo'
 import { serializePaper } from '../library/connect'
 
 interface Pane {body:HTMLElement; item:any; setEnabled?:(v:boolean)=>void; setSectionSummary?:(s:string)=>void}
@@ -6,6 +7,7 @@ interface ViewState {paperId:string; selected:string; query:string; expanded:boo
 const ns = 'http://www.w3.org/1999/xhtml'
 const pageSize = 8
 const theme = `
+${quickStyle}
 .tf-reading {
   --ink:var(--fill-primary,#253643); --muted:var(--fill-secondary,#596979);
   --accent:#295dc7; --active:#2e62d4; --alert:#a04d17;
@@ -31,6 +33,7 @@ const theme = `
 .tf-reading .tf-running {border-color:color-mix(in srgb,var(--accent) 42%,transparent);background:var(--wash)}
 .tf-reading .tf-list {display:grid;gap:8px}
 .tf-reading .tf-stage {padding:2px 7px;font-size:13px;font-weight:500;color:var(--accent);background:var(--wash);border-radius:6px}
+.tf-reading .tf-task-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.55}
 .tf-reading .tf-time {color:var(--accent);font-weight:600}
 .tf-reading .tf-risk {color:var(--alert)}
 .tf-reading :is(button,input,select) {
@@ -81,8 +84,16 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
  const labels:Record<Stage,string>={todo:tr('待读','To read'),skim:tr('泛读','Skimming'),deep:tr('精读','In depth'),done:tr('完成','Done')}
  const views=new Map<HTMLElement,()=>void>()
  const drafts=new WeakMap<HTMLElement,ViewState>()
+ // Fluent may load after a custom section is connected, especially on hot install.
+ function ensureHeader(body:HTMLElement){
+   const section=body.closest('collapsible-section')
+   if(section&&!section.getAttribute('label')?.trim()){
+     section.setAttribute('label',tr('研读任务','Reading tasks'))
+   }
+ }
  function dispose({body}:Pane){views.get(body)?.();views.delete(body)}
  function render(p:Pane){
+   ensureHeader(p.body)
    dispose(p)
    const {body}=p, item=p.item?.topLevelItem||p.item
    body.replaceChildren()
@@ -94,6 +105,7 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
    const draft=saved?.paperId===paper.id?saved:{paperId:paper.id,selected:'',query:'',expanded:false,page:0}
    drafts.set(body,draft)
    const lifetime=new w.AbortController()
+   const quick=quickTodo(doc,api,tr,lifetime.signal)
    let frame=new w.AbortController()
    let signature=''
    function el<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,text='',cls=''){
@@ -114,8 +126,8 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
      signature=next
      const previous=doc.activeElement as HTMLInputElement|null
      const focused=previous&&body.contains(previous)?previous.dataset.tfControl:undefined
-     const cursor=focused==='search'?previous?.selectionStart:null
-     const end=focused==='search'?previous?.selectionEnd:null
+     const cursor=focused==='search'||focused==='todo-title'?previous?.selectionStart:null
+     const end=focused==='search'||focused==='todo-title'?previous?.selectionEnd:null
      frame.abort()
      frame=new w.AbortController()
      const {signal}=frame
@@ -159,7 +171,8 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
        const head=row(card)
        el(head,'strong',names.get(t.id),'tf-name')
        el(head,'span',labels[t.stage],'tf-stage')
-       if(t.title!==paper.title)el(card,'span',t.title)
+       const title=el(card,'span',t.title,'tf-task-title')
+       title.title=t.title
        const meta=row(card)
        const timer=el(meta,'span',clock(t.elapsed),running?'tf-time':'tf-sub')
        timer.setAttribute('aria-label',tr('任务研读时长','Task reading time'))
@@ -257,6 +270,7 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
        detail.addEventListener('toggle',expand,{signal})
        if(draft.expanded){detail.open=true;expand()}
      }
+     box.append(quick)
      const footer=row(box,'tf-footer')
      button(footer,tr('今日工作','My Day'),()=>api.openWindow('main'))
      button(footer,tr('伴读窗口','Companion'),()=>api.openWindow('companion'))
@@ -274,8 +288,12 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
  const id=z.ItemPaneManager.registerSection({
    paneID:'taskflow-research',pluginID:'taskflow@groele.org',
    header:{l10nID:'taskflow-research-header',l10nArgs:'{}',icon},sidenav:{l10nID:'taskflow-research-sidenav',icon},
-   onInit:({body}:Pane)=>(body.ownerDocument.defaultView as any)?.MozXULElement?.insertFTLIfNeeded?.('taskflow.ftl'),
-   onItemChange:(p:Pane)=>{dispose(p);p.setEnabled?.(!!(p.item?.topLevelItem||p.item)?.isRegularItem?.())},
+   onInit:({body}:Pane)=>{
+     ensureHeader(body)
+     const host=body.ownerDocument.defaultView as any
+     host?.MozXULElement?.insertFTLIfNeeded?.('taskflow.ftl')
+   },
+   onItemChange:(p:Pane)=>{ensureHeader(p.body);dispose(p);p.setEnabled?.(!!(p.item?.topLevelItem||p.item)?.isRegularItem?.())},
    onRender:render,onDestroy:dispose
  })
  return ()=>{for(const fn of views.values())fn();views.clear();if(id)z.ItemPaneManager.unregisterSection(id)}

@@ -3,7 +3,7 @@ import { UI, day, clock } from './ui'
 import { group } from './tasks'
 
 type Range = 7 | 30
-const periods = new WeakMap<UI,Range>()
+
 
 /** Split at local midnights, including the short and long days at DST boundaries. */
 export function reviewData(state: State, range: Range, now: number) {
@@ -14,17 +14,17 @@ export function reviewData(state: State, range: Range, now: number) {
   return {date:day(a),start:+a,end:+b,ms:0}
  })
  const start = bins[0].start
- const byProject = new Map<string,number>()
+ const byProject = new Map<string|null,number>()
  const projectIds = new Map(state.tasks.map(t=>[t.id,t.projectId]))
  let cumulative = 0, duration = 0
- function accumulate(id:string,from:number,to:number) {
+ function accumulate(id:string|null,from:number,to:number) {
   const end = Math.min(to,now)
   if(end<=from)return
   cumulative += end-from
   const at = Math.max(from,start)
   if(end<=at)return
   duration += end-at
-  const project = projectIds.get(id)||''
+  const project = id===null?null:projectIds.get(id)||''
   byProject.set(project,(byProject.get(project)||0)+end-at)
   for(const bin of bins) {
    if(bin.start>=end)break
@@ -119,7 +119,7 @@ function projectChart(ui:UI,stats:Data) {
  }
  const rows=el('div','rv-projects')
  for(const [id,ms] of stats.projects) {
-  const name=ui.projectName(id)
+  const name=id===null?tr('自由专注','Free focus'):ui.projectName(id)
   const ratio=ms/stats.duration*100
   const percent=ratio<1?'<1%':ratio.toFixed(0)+'%'
   const title=id&&ui.projectNames.has(id)?ui.button(name,()=>ui.go('project',id),undefined,'rv-name'):el('span','rv-name',name)
@@ -137,7 +137,7 @@ function projectChart(ui:UI,stats:Data) {
 
 export function review(ui:UI) {
  const {tr,el}=ui
- const range=periods.get(ui)??7
+ const range=ui.reviewDays
  const stats=reviewData(ui.state,range,Date.now())
  const tabs=el('div','rv-tabs')
  tabs.setAttribute('role','group')
@@ -145,7 +145,7 @@ export function review(ui:UI) {
  for(const days of [7,30] as const) {
   const button=ui.button(tr('近 '+days+' 天',days+' days'),()=>{
    if(days===range)return
-   periods.set(ui,days);ui.limit=60;ui.render()
+   ui.reviewDays=days;ui.limit=60;ui.render()
    ui.body.querySelector<HTMLElement>('.rv-tabs [aria-pressed="true"]')?.focus()
   })
   button.setAttribute('aria-pressed',String(days===range))

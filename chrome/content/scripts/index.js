@@ -41,11 +41,11 @@
     if (!child || child.deleted || child.parentItem?.deleted || child.topLevelItem?.deleted || !child.topLevelItem?.isRegularItem?.()) return null;
     const note = child.isNote?.();
     if (!note && !child.isAnnotation?.()) return null;
-    const title = note ? child.getNoteTitle?.() : child.annotationText || child.annotationComment || child.annotationPageLabel;
+    const title2 = note ? child.getNoteTitle?.() : child.annotationText || child.annotationComment || child.annotationPageLabel;
     return {
       id: ref(child),
       paperId: ref(child.topLevelItem),
-      title: String(title || "").trim().slice(0, 180) || child.key,
+      title: String(title2 || "").trim().slice(0, 180) || child.key,
       kind: note ? "note" : "annotation",
       createdAt: Date.parse(String(child.dateAdded || "").replace(" ", "T") + "Z") || Date.now()
     };
@@ -236,7 +236,7 @@
     });
     return "<h2>Zotero TaskFlow · " + (lang ? "Reading progress" : "研读进度") + "</h2><ul>" + lines.join("") + "</ul>";
   }
-  async function writeNote(z, item, receipt, html) {
+  async function writeNote(z, item, receipt, html2) {
     const paperId = ref(item);
     const checksum = (text) => z.Utilities.Internal.md5(text);
     const previous = receipt.note;
@@ -247,14 +247,14 @@
       if (!note || note.deleted || !note.isNote?.() || note.libraryID !== item.libraryID || note.parentItemID !== item.id || !note.isEditable?.() || checksum(note.getNote()) !== previous.checksum) {
         throw new Error("TaskFlow note is missing, edited or read-only");
       }
-      if (note.getNote() === html) return;
+      if (note.getNote() === html2) return;
     } else {
       note = new z.Item("note");
       note.libraryID = item.libraryID;
       note.parentID = item.id;
     }
     const old = previous ? note.getNote() : "";
-    note.setNote(html);
+    note.setNote(html2);
     const expected = note.getNote();
     const hash = checksum(expected);
     if (!previous) {
@@ -505,10 +505,10 @@
         if (includeHistory) await reconcile(linked(current));
       });
     }
-    function notify(event, type, ids = [], extra = {}) {
+    function notify(event, type2, ids = [], extra = {}) {
       if (!attached) return;
       ids = ids || [];
-      if (type === "collection" || type === "collection-item") {
+      if (type2 === "collection" || type2 === "collection-item") {
         if (!current.projects.length) return;
         const keys2 = /* @__PURE__ */ new Set();
         for (const id of ids) {
@@ -516,7 +516,7 @@
           const cached = collectionIDs.get(cid);
           if (cached) {
             keys2.add(cached);
-            if (type === "collection" && event === "delete") collectionIDs.delete(cid);
+            if (type2 === "collection" && event === "delete") collectionIDs.delete(cid);
           } else {
             const c = z.Collections.get(cid);
             if (c) {
@@ -527,7 +527,7 @@
           }
           const key = cached || collectionIDs.get(cid);
           if (!key || !current.projects.some((p) => p.collections.includes(key))) continue;
-          if (type !== "collection-item" || !member) touches.set(key, null);
+          if (type2 !== "collection-item" || !member) touches.set(key, null);
           else if (touches.get(key) !== null) {
             const touched = touches.get(key) || /* @__PURE__ */ new Set();
             touched.add(member);
@@ -538,13 +538,13 @@
         requestScan(affected, !ids.length);
         return;
       }
-      if (type !== "item") return;
+      if (type2 !== "item") return;
       if (!ids.length || event === "refresh") {
         requestScan(current.projects, true, true);
         return;
       }
       if (!current.papers.length) return;
-      const focusId = event === "add" ? current.focus?.taskId : void 0;
+      const focusId = event === "add" ? current.focus?.taskId ?? void 0 : void 0;
       void enqueue(async () => {
         const affected = /* @__PURE__ */ new Set();
         const removeResults = /* @__PURE__ */ new Set();
@@ -636,6 +636,620 @@
     };
   }
 
+  // docs/storage.schema.json
+  var storage_schema_default = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    title: "Zotero TaskFlow local data",
+    oneOf: [
+      {
+        $ref: "#/$defs/marker"
+      },
+      {
+        $ref: "#/$defs/cache"
+      },
+      {
+        $ref: "#/$defs/backup"
+      }
+    ],
+    $defs: {
+      text: {
+        type: "string",
+        minLength: 1,
+        pattern: "\\S",
+        not: {
+          pattern: "\\u0000"
+        }
+      },
+      milliseconds: {
+        type: "integer",
+        minimum: 0,
+        maximum: 864e13
+      },
+      revision: {
+        type: "integer",
+        minimum: 0,
+        maximum: 9007199254740990
+      },
+      date: {
+        anyOf: [
+          {
+            const: ""
+          },
+          {
+            type: "string",
+            format: "date",
+            pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        ]
+      },
+      marker: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "schema",
+          "file"
+        ],
+        properties: {
+          schema: {
+            const: 1
+          },
+          file: {
+            type: "string",
+            pattern: "^workspace-[a-z0-9-]+\\.sqlite$"
+          }
+        }
+      },
+      cache: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "format",
+          "schema",
+          "database",
+          "startedRevision",
+          "taskId",
+          "since",
+          "through"
+        ],
+        properties: {
+          format: {
+            const: "taskflow-focus-cache"
+          },
+          schema: {
+            const: 1
+          },
+          database: {
+            type: "string",
+            pattern: "^workspace-[a-z0-9-]+\\.sqlite$"
+          },
+          startedRevision: {
+            $ref: "#/$defs/revision"
+          },
+          taskId: {
+            anyOf: [
+              {
+                $ref: "#/$defs/text"
+              },
+              {
+                type: "null"
+              }
+            ]
+          },
+          since: {
+            $ref: "#/$defs/milliseconds"
+          },
+          through: {
+            $ref: "#/$defs/milliseconds"
+          }
+        }
+      },
+      settings: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "notes",
+          "tags"
+        ],
+        properties: {
+          notes: {
+            type: "boolean"
+          },
+          tags: {
+            type: "boolean"
+          },
+          windowed: {
+            type: "boolean"
+          }
+        }
+      },
+      focus: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "taskId",
+          "since"
+        ],
+        properties: {
+          taskId: {
+            anyOf: [
+              {
+                $ref: "#/$defs/text"
+              },
+              {
+                type: "null"
+              }
+            ]
+          },
+          since: {
+            $ref: "#/$defs/milliseconds"
+          },
+          startedRevision: {
+            $ref: "#/$defs/revision"
+          }
+        }
+      },
+      session: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "taskId",
+          "start",
+          "end"
+        ],
+        properties: {
+          taskId: {
+            anyOf: [
+              {
+                $ref: "#/$defs/text"
+              },
+              {
+                type: "null"
+              }
+            ]
+          },
+          start: {
+            $ref: "#/$defs/milliseconds"
+          },
+          end: {
+            $ref: "#/$defs/milliseconds"
+          }
+        }
+      },
+      project: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "id",
+          "name",
+          "collections"
+        ],
+        properties: {
+          id: {
+            $ref: "#/$defs/text"
+          },
+          name: {
+            $ref: "#/$defs/text"
+          },
+          collections: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/text"
+            },
+            uniqueItems: true
+          },
+          pendingCollections: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/text"
+            },
+            uniqueItems: true
+          }
+        }
+      },
+      paper: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "id",
+          "title",
+          "author",
+          "year"
+        ],
+        properties: {
+          id: {
+            $ref: "#/$defs/text"
+          },
+          title: {
+            $ref: "#/$defs/text"
+          },
+          author: {
+            type: "string"
+          },
+          year: {
+            type: "string"
+          },
+          missing: {
+            type: "boolean"
+          }
+        }
+      },
+      candidate: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "projectId",
+          "paperId",
+          "fresh",
+          "ignored"
+        ],
+        properties: {
+          projectId: {
+            $ref: "#/$defs/text"
+          },
+          paperId: {
+            $ref: "#/$defs/text"
+          },
+          fresh: {
+            type: "boolean"
+          },
+          ignored: {
+            type: "boolean"
+          }
+        }
+      },
+      step: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "title",
+          "done"
+        ],
+        properties: {
+          title: {
+            $ref: "#/$defs/text"
+          },
+          done: {
+            type: "boolean"
+          }
+        }
+      },
+      task: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "id",
+          "projectId",
+          "title",
+          "stage",
+          "planned",
+          "due",
+          "createdAt",
+          "elapsed",
+          "important",
+          "steps"
+        ],
+        properties: {
+          id: {
+            $ref: "#/$defs/text"
+          },
+          kind: {
+            const: "todo"
+          },
+          projectId: {
+            type: "string"
+          },
+          paperId: {
+            $ref: "#/$defs/text"
+          },
+          title: {
+            $ref: "#/$defs/text"
+          },
+          stage: {
+            type: "string",
+            enum: [
+              "todo",
+              "skim",
+              "deep",
+              "done"
+            ]
+          },
+          planned: {
+            $ref: "#/$defs/date"
+          },
+          due: {
+            $ref: "#/$defs/date"
+          },
+          createdAt: {
+            $ref: "#/$defs/milliseconds"
+          },
+          completedAt: {
+            $ref: "#/$defs/milliseconds"
+          },
+          elapsed: {
+            $ref: "#/$defs/milliseconds"
+          },
+          important: {
+            type: "boolean"
+          },
+          profile: {
+            type: "string",
+            enum: [
+              "general",
+              "theory",
+              "experiment",
+              "review",
+              "algorithm"
+            ]
+          },
+          steps: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/step"
+            }
+          }
+        },
+        allOf: [
+          {
+            if: {
+              properties: {
+                stage: {
+                  const: "done"
+                }
+              }
+            },
+            then: {
+              required: [
+                "completedAt"
+              ]
+            },
+            else: {
+              not: {
+                required: [
+                  "completedAt"
+                ]
+              }
+            }
+          },
+          {
+            if: {
+              required: [
+                "kind"
+              ]
+            },
+            then: {
+              properties: {
+                stage: {
+                  type: "string",
+                  enum: [
+                    "todo",
+                    "done"
+                  ]
+                },
+                projectId: {
+                  const: ""
+                },
+                steps: {
+                  maxItems: 0
+                },
+                profile: false,
+                paperId: false
+              }
+            }
+          }
+        ]
+      },
+      result: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "id",
+          "paperId",
+          "title",
+          "kind",
+          "createdAt"
+        ],
+        properties: {
+          id: {
+            $ref: "#/$defs/text"
+          },
+          paperId: {
+            $ref: "#/$defs/text"
+          },
+          taskId: {
+            $ref: "#/$defs/text"
+          },
+          title: {
+            $ref: "#/$defs/text"
+          },
+          kind: {
+            type: "string",
+            enum: [
+              "note",
+              "annotation"
+            ]
+          },
+          createdAt: {
+            $ref: "#/$defs/milliseconds"
+          }
+        }
+      },
+      meta: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "focus",
+          "settings",
+          "counts"
+        ],
+        properties: {
+          focus: {
+            anyOf: [
+              {
+                $ref: "#/$defs/focus"
+              },
+              {
+                type: "null"
+              }
+            ]
+          },
+          freeElapsed: {
+            $ref: "#/$defs/milliseconds"
+          },
+          settings: {
+            $ref: "#/$defs/settings"
+          },
+          counts: {
+            type: "array",
+            minItems: 6,
+            maxItems: 6,
+            items: {
+              $ref: "#/$defs/revision"
+            }
+          }
+        }
+      },
+      state: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "revision",
+          "projects",
+          "papers",
+          "candidates",
+          "tasks",
+          "results",
+          "focus",
+          "sessions",
+          "settings"
+        ],
+        properties: {
+          revision: {
+            $ref: "#/$defs/revision"
+          },
+          projects: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/project"
+            }
+          },
+          papers: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/paper"
+            }
+          },
+          candidates: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/candidate"
+            }
+          },
+          tasks: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/task"
+            }
+          },
+          results: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/result"
+            }
+          },
+          focus: {
+            anyOf: [
+              {
+                $ref: "#/$defs/focus"
+              },
+              {
+                type: "null"
+              }
+            ]
+          },
+          sessions: {
+            type: "array",
+            items: {
+              $ref: "#/$defs/session"
+            }
+          },
+          freeElapsed: {
+            $ref: "#/$defs/milliseconds"
+          },
+          settings: {
+            $ref: "#/$defs/settings"
+          }
+        }
+      },
+      backup: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "format",
+          "schema",
+          "savedAt",
+          "state"
+        ],
+        properties: {
+          format: {
+            const: "taskflow-research"
+          },
+          schema: {
+            const: 1
+          },
+          savedAt: {
+            $ref: "#/$defs/milliseconds"
+          },
+          state: {
+            $ref: "#/$defs/state"
+          }
+        }
+      }
+    }
+  };
+
+  // src/research/local-format.ts
+  var storageSchema = 1;
+  var workspaceName = /^workspace-[a-z0-9-]+\.sqlite$/;
+  function fields(kind, value) {
+    const rule = storage_schema_default.$defs[kind];
+    if (!value || typeof value !== "object" || Array.isArray(value) || !rule.required.every((k) => Object.hasOwn(value, k)) || Object.keys(value).some((k) => !Object.hasOwn(rule.properties, k))) {
+      throw Error("本地数据字段不符合规范 · " + kind);
+    }
+  }
+  function validateSnapshot(s) {
+    fields("state", s);
+    fields("settings", s.settings);
+    if (s.focus !== null) fields("focus", s.focus);
+    for (const row of s.projects) fields("project", row);
+    for (const row of s.papers) fields("paper", row);
+    for (const row of s.candidates) fields("candidate", row);
+    for (const row of s.tasks) {
+      fields("task", row);
+      for (const step of row.steps) fields("step", step);
+    }
+    for (const row of s.results) fields("result", row);
+    for (const row of s.sessions) fields("session", row);
+  }
+  function focusCache(s, database, now) {
+    const f = s.focus;
+    if (!f?.startedRevision || now <= f.since) return;
+    return {
+      format: "taskflow-focus-cache",
+      schema: storageSchema,
+      database,
+      startedRevision: f.startedRevision,
+      taskId: f.taskId,
+      since: f.since,
+      through: now
+    };
+  }
+  function recoveryTime(cache, s, database, now) {
+    fields("cache", cache);
+    const f = s.focus;
+    if (!f?.startedRevision || cache.format !== "taskflow-focus-cache" || cache.schema !== storageSchema || cache.database !== database || cache.startedRevision !== f.startedRevision || cache.taskId !== f.taskId || cache.since !== f.since || !Number.isSafeInteger(cache.through) || cache.through <= f.since || cache.through > now) return;
+    return cache.through;
+  }
+
   // src/research/validation.ts
   function check(value, message = "工作台数据校验失败") {
     if (!value) throw new Error(message);
@@ -664,6 +1278,7 @@
     check(s && Number.isSafeInteger(s.revision) && s.revision >= 0 && s.revision < Number.MAX_SAFE_INTEGER);
     check([s.projects, s.tasks, s.results, s.papers, s.candidates, s.sessions].every(Array.isArray));
     check(typeof s.settings.notes === "boolean" && typeof s.settings.tags === "boolean");
+    check(s.settings.windowed === void 0 || typeof s.settings.windowed === "boolean");
     const projectIds = keys(s.projects);
     const paperIds = keys(s.papers);
     keys(s.results);
@@ -698,8 +1313,11 @@
       reserve(c.projectId, c.paperId);
     }
     const elapsed = /* @__PURE__ */ new Map();
+    let end = 0;
     for (const session of s.sessions) {
-      check(tasks.has(session.taskId) && validTime(session.start) && validTime(session.end) && session.end > session.start);
+      check(session.start >= end, "专注记录时间重叠");
+      end = session.end;
+      check((session.taskId === null || tasks.has(session.taskId)) && validTime(session.start) && validTime(session.end) && session.end > session.start);
       elapsed.set(session.taskId, (elapsed.get(session.taskId) ?? 0) + session.end - session.start);
     }
     for (const task of s.tasks) {
@@ -712,15 +1330,31 @@
       check(task.profile === void 0 || ["general", "theory", "experiment", "review", "algorithm"].includes(task.profile));
       check(task.stage === "done" ? validTime(task.completedAt) : task.completedAt === void 0);
       check(validTime(task.createdAt) && typeof task.important === "boolean" && Array.isArray(task.steps));
+      check(task.kind === void 0 || task.kind === "todo" && task.projectId === "" && task.paperId === void 0 && task.profile === void 0 && !task.steps.length && (task.stage === "todo" || task.stage === "done"));
       check(validTime(task.elapsed) && task.elapsed === (elapsed.get(task.id) ?? 0), "任务时长与专注记录不一致");
       for (const step of task.steps) {
         assertText(step.title);
         check(typeof step.done === "boolean");
       }
     }
+    if (s.freeElapsed !== void 0) {
+      check(validTime(s.freeElapsed) && s.freeElapsed <= (elapsed.get(null) ?? 0));
+      let subtotal = 0;
+      for (let i = s.sessions.length - 1; i >= 0 && subtotal < s.freeElapsed; i--) {
+        const entry = s.sessions[i];
+        if (entry.taskId === null) subtotal += entry.end - entry.start;
+      }
+      check(subtotal === s.freeElapsed, "自由专注时长与记录不一致");
+    }
     if (s.focus !== null) {
-      const active = tasks.get(s.focus.taskId);
-      check(active && ["skim", "deep"].includes(active.stage) && validTime(s.focus.since));
+      check(validTime(s.focus.since) && s.focus.since >= end);
+      const revision = s.focus.startedRevision;
+      if (revision !== void 0) check(Number.isSafeInteger(revision) && revision > 0 && revision <= s.revision);
+      if (s.focus.taskId === null) check(s.freeElapsed !== void 0);
+      else {
+        const active = tasks.get(s.focus.taskId);
+        check(active && (active.kind === "todo" ? active.stage === "todo" : ["skim", "deep"].includes(active.stage)));
+      }
     }
     for (const r of s.results) {
       assertText(r.title);
@@ -764,7 +1398,7 @@
   var translations = new Map(Object.values(checklist).flat());
   function defaultSteps(profile) {
     if (!Object.hasOwn(checklist, profile)) throw new Error("无效的研读模板");
-    return checklist[profile].map(([title]) => ({ title, done: false }));
+    return checklist[profile].map(([title2]) => ({ title: title2, done: false }));
   }
 
   // src/research/domain.ts
@@ -791,10 +1425,10 @@
   function finishFocus(state, at) {
     if (!state.focus) return;
     const { taskId, since } = state.focus;
-    const task = required(state.tasks.find((t) => t.id === taskId));
     if (at > since) {
       state.sessions.push({ taskId, start: since, end: at });
-      task.elapsed += at - since;
+      if (taskId === null) state.freeElapsed = (state.freeElapsed ?? 0) + at - since;
+      else required(state.tasks.find((t) => t.id === taskId)).elapsed += at - since;
     }
     state.focus = null;
   }
@@ -812,7 +1446,7 @@
         if (state.focus?.taskId === task.id) finishFocus(state, now);
         task.completedAt ??= now;
       } else {
-        check(c.stage !== "todo" || state.focus?.taskId !== task.id, "请先停止专注再改为待读");
+        check(task.kind === "todo" || c.stage !== "todo" || state.focus?.taskId !== task.id, "请先停止专注再改为待读");
         delete task.completedAt;
       }
       task.stage = c.stage;
@@ -830,7 +1464,9 @@
     const state = { ...before };
     now = Math.max(now, before.focus?.since ?? 0, before.sessions.at(-1)?.end ?? 0);
     if (command.type === "start" || command.type === "stop" || command.type === "edit") {
-      state.tasks = before.tasks.map((t) => t.id === command.id || t.id === before.focus?.taskId ? { ...t } : t);
+      if (command.id !== null || before.focus?.taskId) {
+        state.tasks = before.tasks.map((t) => t.id === command.id || t.id === before.focus?.taskId ? { ...t } : t);
+      }
       state.sessions = before.sessions.slice();
     }
     let index;
@@ -846,11 +1482,11 @@
     };
     const project = (id) => required(state.projects.find((p) => p.id === id));
     const task = (id) => required(state.tasks.find((t) => t.id === id));
-    const create = (projectId, title, paperId, planned = "", due = "") => {
+    const create = (projectId, title2, paperId, planned = "", due = "") => {
       const item = {
         id: "task-" + (before.revision + 1) + "-" + state.tasks.length,
         projectId,
-        title: assertText(title),
+        title: assertText(title2),
         stage: "todo",
         planned: assertDate(planned),
         due: assertDate(due),
@@ -954,6 +1590,9 @@
         check(expected.size === 0, stale);
         break;
       }
+      case "todo":
+        create("", command.title, void 0, command.planned).kind = "todo";
+        break;
       case "create": {
         const { paper, projectId } = command;
         if (projectId) project(projectId);
@@ -975,15 +1614,28 @@
         break;
       case "start": {
         if (state.focus?.taskId === command.id) break;
+        if (command.id === null) {
+          finishFocus(state, now);
+          state.freeElapsed ??= 0;
+          state.focus = { taskId: null, since: now, startedRevision: before.revision + 1 };
+          break;
+        }
         const target = task(command.id);
         check(target.stage !== "done", "已完成任务无法直接开始专注");
         finishFocus(state, now);
-        if (target.stage === "todo") target.stage = "skim";
-        state.focus = { taskId: target.id, since: now };
+        if (target.stage === "todo" && target.kind !== "todo") target.stage = "skim";
+        state.focus = { taskId: target.id, since: now, startedRevision: before.revision + 1 };
         break;
       }
       case "stop":
         if (state.focus?.taskId === command.id) finishFocus(state, now);
+        break;
+      case "endFree":
+        if (state.focus?.taskId === null) {
+          state.sessions = before.sessions.slice();
+          finishFocus(state, now);
+        }
+        delete state.freeElapsed;
         break;
       case "history": {
         const all = new Map(state.results.map((r) => [r.id, r]));
@@ -1014,7 +1666,7 @@
           check(existing.paperId === r.paperId && existing.kind === r.kind, "成果来源不一致");
           existing.title = r.title;
         } else {
-          const current = state.focus && task(state.focus.taskId);
+          const current = state.focus?.taskId ? task(state.focus.taskId) : void 0;
           const record2 = { id: r.id, title: r.title, paperId: r.paperId, kind: r.kind, createdAt: r.createdAt };
           if (!command.historical && current && current.paperId === r.paperId && (!r.taskId || r.taskId === current.id)) {
             state.results.push({ ...record2, taskId: current.id });
@@ -1031,8 +1683,11 @@
         } else delete r.taskId;
         break;
       }
+      case "layout":
+        state.settings = { ...state.settings, windowed: command.windowed };
+        break;
       case "settings":
-        state.settings = { notes: command.notes, tags: command.tags };
+        state.settings = { ...state.settings, notes: command.notes, tags: command.tags };
         break;
       default:
         throw new Error("不支持的工作台操作");
@@ -1052,7 +1707,6 @@
 
   // src/research/database.ts
   var kinds = ["projects", "papers", "tasks", "candidates", "results", "sessions"];
-  var schema = 1;
   function rowsOf(s, compare) {
     const rows = /* @__PURE__ */ new Map();
     for (const kind of kinds) {
@@ -1088,7 +1742,7 @@
         entries.flatMap(([k, row]) => [k, ...row])
       );
     }
-    const meta = JSON.stringify({ focus: next.focus, settings: next.settings, counts: kinds.map((k) => next[k].length) });
+    const meta = JSON.stringify({ focus: next.focus, freeElapsed: next.freeElapsed, settings: next.settings, counts: kinds.map((k) => next[k].length) });
     await db.execute("INSERT INTO workspace (singleton,revision,meta) VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision, meta=excluded.meta", [next.revision, meta]);
   }
   async function initialize(db, state) {
@@ -1096,7 +1750,7 @@
     await db.executeTransaction(async () => {
       await db.execute("CREATE TABLE workspace (singleton INTEGER PRIMARY KEY CHECK (singleton=1), revision INTEGER NOT NULL, meta TEXT NOT NULL)");
       await db.execute("CREATE TABLE records (id TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, project_paper TEXT UNIQUE)");
-      await db.execute("PRAGMA user_version = " + schema);
+      await db.execute("PRAGMA user_version = " + storageSchema);
       await write(db, null, state);
     });
   }
@@ -1110,14 +1764,17 @@
     const integrity = await db.execute("PRAGMA quick_check");
     check(integrity.length === 1 && integrity[0].getResultByName("quick_check") === "ok", "数据库完整性校验失败");
     const version2 = await db.execute("PRAGMA user_version");
-    check(version2[0]?.getResultByName("user_version") === schema, "不支持的工作台数据库版本");
+    check(version2[0]?.getResultByName("user_version") === storageSchema, "不支持的工作台数据库版本");
     const header = await db.execute("SELECT revision,meta FROM workspace WHERE singleton = 1");
     check(header.length === 1, "工作台数据头缺失");
     const meta = JSON.parse(String(header[0].getResultByName("meta")));
+    fields("meta", meta);
+    check(Array.isArray(meta.counts) && meta.counts.length === kinds.length);
     const state = emptyState();
     state.revision = Number(header[0].getResultByName("revision"));
     state.focus = meta.focus;
     state.settings = meta.settings;
+    if (meta.freeElapsed !== void 0) state.freeElapsed = meta.freeElapsed;
     const records = await db.execute("SELECT id,kind,body,project_paper FROM records ORDER BY rowid");
     for (const row of records) {
       const kind = row.getResultByName("kind");
@@ -1125,6 +1782,7 @@
       state[kind].push(JSON.parse(String(row.getResultByName("body"))));
     }
     check(kinds.every((key, i) => state[key].length === meta.counts[i]), "工作台记录缺失");
+    validateSnapshot(state);
     assertState(state);
     const expected = rowsOf(state);
     for (const row of records) {
@@ -1142,7 +1800,8 @@
     const marker = path.join(env2.dir, "taskflow-research.active.json");
     const manual = path.join(root, "backup.json");
     const automatic = path.join(root, "last-close.json");
-    const save = (file, payload) => io.writeUTF8(file, JSON.stringify(payload), { tmpPath: file + ".tmp" });
+    const cache = path.join(root, "focus-cache.json");
+    const save = (file, payload) => io.writeUTF8(file, JSON.stringify(payload, null, 2) + "\n", { tmpPath: file + ".tmp", flush: true });
     const read = async (file) => JSON.parse(await io.readUTF8(file));
     const connect2 = (file) => {
       const { Sqlite } = env2.ChromeUtils.importESModule("resource://gre/modules/Sqlite.sys.mjs");
@@ -1150,7 +1809,8 @@
     };
     const location = async () => {
       const entry = await read(marker);
-      check(entry?.schema === 1 && typeof entry.file === "string" && /^workspace-[a-z0-9-]+\.sqlite$/.test(entry.file), "工作台初始化记录损坏");
+      fields("marker", entry);
+      check(entry.schema === storageSchema && typeof entry.file === "string" && workspaceName.test(entry.file), "工作台初始化记录损坏");
       const file = path.join(root, entry.file);
       check(await io.exists(file) && (await io.stat(file)).size > 0, "工作台数据库缺失或为空，请恢复备份");
       return entry.file;
@@ -1165,10 +1825,10 @@
       } finally {
         await db.close();
       }
-      await save(marker, { schema: 1, file });
+      await save(marker, { schema: storageSchema, file });
       return file;
     };
-    return { io, root, marker, manual, automatic, save, read, connect: connect2, create, location };
+    return { io, root, marker, manual, automatic, cache, save, read, connect: connect2, create, location };
   }
   async function restoreStore(env2) {
     const p = paths(env2);
@@ -1177,8 +1837,10 @@
       try {
         if (!await p.io.exists(file)) continue;
         const backup = await p.read(file);
-        check(backup?.format === "taskflow-research" && backup.schema === 1, "备份格式不受支持");
+        fields("backup", { savedAt: 0, ...backup });
+        check(backup?.format === "taskflow-research" && backup.schema === storageSchema, "备份格式不受支持");
         const state2 = backup.state;
+        validateSnapshot(state2);
         assertState(state2);
         const savedAt = backup.savedAt === void 0 ? (await p.io.stat(file)).lastModified ?? 0 : backup.savedAt;
         check(Number.isSafeInteger(savedAt) && savedAt >= 0 && savedAt <= 864e13);
@@ -1205,12 +1867,28 @@
     const file = await p.location();
     const db = await p.connect(file);
     let state;
+    async function clearCache() {
+      try {
+        await p.io.remove(p.cache, { ignoreAbsent: true });
+      } catch (error) {
+        env2.reportCacheError?.(error);
+      }
+    }
     try {
       state = await readState(db);
       if (state.focus) {
-        const next = { ...state, focus: null, revision: state.revision + 1 };
+        let through;
+        try {
+          if (await p.io.exists(p.cache) && (await p.io.stat(p.cache)).size <= 4096) {
+            through = recoveryTime(await p.read(p.cache), state, file, Date.now());
+          }
+        } catch (error) {
+          env2.reportCacheError?.(error);
+        }
+        const next = transition(state, { type: "stop", id: state.focus.taskId }, through ?? state.focus.since);
         await commit(db, state, next);
         state = next;
+        await clearCache();
       }
     } catch (error) {
       await db.close();
@@ -1231,13 +1909,38 @@
     async function verifyLocation() {
       check(await p.location() === file, "工作台数据库已更换，请重新打开");
     }
+    let cancelCheckpoint;
+    function scheduleCheckpoint() {
+      if (closing || !state.focus || cancelCheckpoint || !env2.schedule) return;
+      cancelCheckpoint = env2.schedule(() => {
+        if (closing) return;
+        void enqueue(async () => {
+          const record2 = focusCache(state, file, Date.now());
+          if (!record2) return;
+          await verifyLocation();
+          const rows = await db.execute("SELECT revision FROM workspace WHERE singleton = 1");
+          check(rows[0]?.getResultByName("revision") === state.revision, "数据库版本已变化，停止本次缓存写入");
+          await p.save(p.cache, record2);
+        }).catch((error) => env2.reportCacheError?.(error)).finally(() => {
+          cancelCheckpoint = void 0;
+          scheduleCheckpoint();
+        });
+      }, 15e3);
+    }
     async function apply(command, at) {
       const next = transition(state, command, at);
       if (next === state) return;
       await verifyLocation();
       await commit(db, state, next);
+      const wasActive = !!state.focus;
       state = next;
       snapshotText = void 0;
+      if (state.focus) scheduleCheckpoint();
+      else if (wasActive) {
+        cancelCheckpoint?.();
+        cancelCheckpoint = void 0;
+        await clearCache();
+      }
       for (const listener of [...listeners]) {
         try {
           listener(snapshot());
@@ -1250,7 +1953,7 @@
       const persisted = await readState(db);
       check(JSON.stringify(persisted) === JSON.stringify(state), "工作台数据已更改，保留原备份");
       const saved = state.focus ? transition(state, { type: "stop", id: state.focus.taskId }, Date.now()) : state;
-      await p.save(target, { format: "taskflow-research", schema: 1, savedAt: Date.now(), state: saved });
+      await p.save(target, { format: "taskflow-research", schema: storageSchema, savedAt: Date.now(), state: saved });
     }
     return {
       snapshot,
@@ -1269,6 +1972,8 @@
       backup: () => enqueue(() => backup(p.manual)),
       close() {
         if (!closing) {
+          cancelCheckpoint?.();
+          cancelCheckpoint = void 0;
           const at = Date.now();
           closing = tail.then(async () => {
             try {
@@ -1285,10 +1990,307 @@
     };
   }
 
+  // src/host/workbench-tab.ts
+  var html = "http://www.w3.org/1999/xhtml";
+  var type = "taskflow";
+  var title = "Zotero TaskFlow";
+  var WorkbenchTabs = class {
+    constructor(base2, log2) {
+      this.base = base2;
+      this.log = log2;
+    }
+    base;
+    log;
+    pages = /* @__PURE__ */ new Map();
+    has(win) {
+      return !!this.pages.get(win)?.frame.isConnected;
+    }
+    open(win) {
+      const tabs = win?.Zotero_Tabs;
+      if (!win || win.closed || !tabs?.add || !tabs.select || !tabs.close) throw Error("Zotero tabs unavailable");
+      const previous = this.pages.get(win);
+      if (previous) {
+        if (previous.frame.isConnected) {
+          try {
+            tabs.select(previous.id);
+            win.focus();
+            return;
+          } catch (error) {
+            this.log(error);
+          }
+        }
+        previous.close();
+      }
+      const doc = win.document;
+      const style = doc.createElementNS(html, "style");
+      style.textContent = `
+   .icon-item-type[data-item-type="${type}"], .tab-icon[data-item-type="${type}"] {
+     width:16px; height:16px; background:url("${this.base}icons/taskflow.svg") center/contain no-repeat !important;
+   }`;
+      const frame = doc.createElementNS(html, "iframe");
+      frame.className = "taskflow-workbench-frame";
+      frame.title = title;
+      frame.style.cssText = "display:block;flex:1 1 auto;width:100%;height:100%;min-width:0;min-height:0;border:0";
+      let closed = false;
+      let id = "";
+      const dispose = (removeTab) => {
+        if (closed) return;
+        closed = true;
+        if (this.pages.get(win)?.frame === frame) this.pages.delete(win);
+        frame.remove();
+        style.remove();
+        if (removeTab && id && !win.closed) {
+          try {
+            tabs.close(id);
+          } catch (error) {
+            this.log(error);
+          }
+        }
+      };
+      try {
+        ;
+        (doc.head || doc.documentElement).append(style);
+        const tab = tabs.add({ type, title, select: true, data: { icon: type }, onClose: () => dispose(false) });
+        id = tab?.id;
+        if (!id || !tab.container || closed) throw Error("Zotero did not create the TaskFlow tab");
+        Object.assign(tab.container.style, { display: "flex", minWidth: "0", minHeight: "0", overflow: "hidden" });
+        this.pages.set(win, { id, frame, close: () => dispose(true) });
+        frame.src = this.base + "index.html?mode=main";
+        tab.container.append(frame);
+        win.focus();
+      } catch (error) {
+        dispose(true);
+        throw error;
+      }
+    }
+    detach(win) {
+      this.pages.get(win)?.close();
+    }
+    closeAll() {
+      for (const page of this.pages.values()) page.close();
+    }
+  };
+
+  // src/host/workspace-windows.ts
+  var WorkspaceWindows = class {
+    constructor(base2, popup, save, log2) {
+      this.popup = popup;
+      this.save = save;
+      this.log = log2;
+      this.tabs = new WorkbenchTabs(base2, log2);
+    }
+    popup;
+    save;
+    log;
+    tabs;
+    popups = /* @__PURE__ */ new Map();
+    pending = /* @__PURE__ */ new Map();
+    owner(view) {
+      for (const [owner, popup] of this.popups) if (popup === view) return owner;
+      return view.parent;
+    }
+    showPopup(owner) {
+      const existing = this.popups.get(owner);
+      if (existing && !existing.closed) {
+        existing.focus();
+        return;
+      }
+      const win = this.popup(owner);
+      if (!win || win.closed) throw Error("Workspace window unavailable");
+      this.popups.set(owner, win);
+      win.addEventListener("load", () => {
+        win.addEventListener("unload", () => {
+          if (this.popups.get(owner) === win) this.popups.delete(owner);
+        }, { once: true });
+      }, { once: true });
+      win.focus();
+    }
+    open(owner, windowed) {
+      if (this.pending.has(owner)) return;
+      const popup = this.popups.get(owner);
+      if (popup && !popup.closed) {
+        popup.focus();
+        return;
+      }
+      if (windowed && !this.tabs.has(owner)) this.showPopup(owner);
+      else this.tabs.open(owner);
+    }
+    move(source, navigation) {
+      const owner = this.owner(source);
+      if (!owner || owner.closed || this.pending.has(owner)) return;
+      const windowed = this.popups.get(owner) !== source;
+      if (windowed && !this.tabs.has(owner)) throw Error("Workspace tab unavailable");
+      const timer = owner.setTimeout(() => this.cancel(owner), 12e3);
+      this.pending.set(owner, { source, windowed, navigation, timer });
+      try {
+        if (windowed) this.showPopup(owner);
+        else this.tabs.open(owner);
+      } catch (error) {
+        this.cancel(owner);
+        throw error;
+      }
+    }
+    transfer(view) {
+      const owner = this.owner(view);
+      const entry = this.pending.get(owner);
+      if (entry && entry.source !== view && entry.windowed === (this.popups.get(owner) === view)) return entry;
+    }
+    navigation(view) {
+      return this.transfer(view)?.navigation;
+    }
+    // Close the source only after the target has mounted and the preference is durable.
+    async ready(view) {
+      const entry = this.transfer(view);
+      if (!entry) return;
+      const owner = this.owner(view);
+      owner.clearTimeout(entry.timer);
+      try {
+        await this.save(entry.windowed);
+        if (this.pending.get(owner) !== entry) return;
+        this.pending.delete(owner);
+        if (view.closed) return;
+        if (entry.windowed) this.tabs.detach(owner);
+        else if (!entry.source.closed) entry.source.close();
+        view.focus();
+      } catch (error) {
+        this.log(error);
+        this.cancel(owner);
+        if (!entry.source.closed) entry.source.alert(String(error));
+      }
+    }
+    cancel(owner) {
+      const entry = this.pending.get(owner);
+      if (!entry) return;
+      this.pending.delete(owner);
+      owner.clearTimeout(entry.timer);
+      if (entry.windowed) this.popups.get(owner)?.close();
+      else this.tabs.detach(owner);
+      if (!entry.source.closed) entry.source.focus();
+    }
+    detach(owner) {
+      const entry = this.pending.get(owner);
+      if (entry) owner.clearTimeout(entry.timer);
+      this.pending.delete(owner);
+      this.tabs.detach(owner);
+      const popup = this.popups.get(owner);
+      this.popups.delete(owner);
+      if (popup && !popup.closed) popup.close();
+    }
+    closeAll() {
+      for (const owner of /* @__PURE__ */ new Set([...this.pending.keys(), ...this.popups.keys()])) this.detach(owner);
+      this.tabs.closeAll();
+    }
+  };
+
+  // src/workbench/ui.ts
+  function day(d = /* @__PURE__ */ new Date()) {
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  }
+
+  // src/host/quick-todo.ts
+  var quickStyle = `
+.tf-reading .tf-quick {display:grid;gap:8px}
+.tf-reading .tf-quick .tf-launch {color:var(--accent);background:var(--wash);border-color:transparent;font-weight:500}
+.tf-reading .tf-quick form {margin:0;display:grid;gap:9px}
+.tf-reading .tf-quick label {display:grid;gap:5px;font-weight:600}
+.tf-reading .tf-quick input {width:100%;font-weight:400;background:color-mix(in srgb,Canvas 50%,transparent)}
+.tf-reading .tf-quick input[type=date] {flex:1 1 132px;width:0;min-width:124px}
+.tf-reading .tf-quick .tf-row {justify-content:flex-end}
+.tf-reading .tf-quick .tf-sub:empty {display:none}
+`;
+  function quickTodo(doc, api, tr2, signal) {
+    function make(tag, cls = "", text = "") {
+      const node = doc.createElementNS("http://www.w3.org/1999/xhtml", tag);
+      node.className = cls;
+      node.textContent = text;
+      return node;
+    }
+    const box = make("div", "tf-quick");
+    const launch2 = make("button", "tf-launch", tr2("＋ 新建待办", "＋ New to-do"));
+    launch2.type = "button";
+    const status = make("div", "tf-sub");
+    status.setAttribute("role", "status");
+    box.append(launch2, status);
+    launch2.addEventListener("click", () => {
+      if (launch2.hidden) return;
+      launch2.hidden = true;
+      status.textContent = "";
+      const form = make("form");
+      const label = make("label", "", tr2("新建待办", "New to-do"));
+      const name = make("input");
+      name.type = "text";
+      name.placeholder = tr2("记下要做的事…", "What needs doing?");
+      name.dataset.tfControl = "todo-title";
+      label.append(name);
+      const actions = make("div", "tf-row");
+      const date = make("input");
+      date.type = "date";
+      date.value = day();
+      date.dataset.tfControl = "todo-date";
+      date.setAttribute("aria-label", tr2("计划日期", "Plan date"));
+      const cancel = make("button", "tf-quiet", tr2("取消", "Cancel"));
+      cancel.type = "button";
+      const save = make("button", "tf-primary", tr2("保存", "Save"));
+      save.type = "submit";
+      const finish = (message = "") => {
+        form.remove();
+        launch2.hidden = false;
+        launch2.focus({ preventScroll: true });
+        status.className = "tf-sub";
+        status.textContent = message;
+      };
+      const submit = async () => {
+        if (save.disabled || signal.aborted || !form.isConnected) return;
+        const title2 = name.value.trim(), planned = date.value;
+        status.className = "tf-risk";
+        if (!title2) {
+          status.textContent = tr2("请输入待办事项", "Enter a to-do");
+          name.focus();
+          return;
+        }
+        if (!date.reportValidity()) return;
+        status.textContent = "";
+        name.disabled = date.disabled = cancel.disabled = save.disabled = true;
+        try {
+          await api.dispatch({ type: "todo", title: title2, planned });
+          if (!signal.aborted) finish(!planned ? tr2("已添加到全部任务", "Added to All tasks") : planned === day() ? tr2("已添加到今日工作", "Added to Today") : tr2("已安排至 ", "Planned for ") + planned);
+        } catch (error) {
+          if (signal.aborted) return;
+          name.disabled = date.disabled = cancel.disabled = save.disabled = false;
+          status.textContent = String(error);
+          name.focus();
+        }
+      };
+      cancel.onclick = () => finish();
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        void submit();
+      };
+      form.onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          if (!save.disabled) finish();
+        }
+        if (e.key === "Enter" && e.target === name) {
+          e.preventDefault();
+          if (!e.repeat) void submit();
+        }
+      };
+      actions.append(date, cancel, save);
+      form.append(label, actions);
+      box.insertBefore(form, status);
+      name.focus();
+    }, { signal });
+    return box;
+  }
+
   // src/host/section.ts
   var ns = "http://www.w3.org/1999/xhtml";
   var pageSize = 8;
   var theme = `
+${quickStyle}
 .tf-reading {
   --ink:var(--fill-primary,#253643); --muted:var(--fill-secondary,#596979);
   --accent:#295dc7; --active:#2e62d4; --alert:#a04d17;
@@ -1314,6 +2316,7 @@
 .tf-reading .tf-running {border-color:color-mix(in srgb,var(--accent) 42%,transparent);background:var(--wash)}
 .tf-reading .tf-list {display:grid;gap:8px}
 .tf-reading .tf-stage {padding:2px 7px;font-size:13px;font-weight:500;color:var(--accent);background:var(--wash);border-radius:6px}
+.tf-reading .tf-task-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.55}
 .tf-reading .tf-time {color:var(--accent);font-weight:600}
 .tf-reading .tf-risk {color:var(--alert)}
 .tf-reading :is(button,input,select) {
@@ -1363,11 +2366,18 @@
     const labels2 = { todo: tr2("待读", "To read"), skim: tr2("泛读", "Skimming"), deep: tr2("精读", "In depth"), done: tr2("完成", "Done") };
     const views = /* @__PURE__ */ new Map();
     const drafts = /* @__PURE__ */ new WeakMap();
+    function ensureHeader(body) {
+      const section = body.closest("collapsible-section");
+      if (section && !section.getAttribute("label")?.trim()) {
+        section.setAttribute("label", tr2("研读任务", "Reading tasks"));
+      }
+    }
     function dispose({ body }) {
       views.get(body)?.();
       views.delete(body);
     }
     function render(p) {
+      ensureHeader(p.body);
       dispose(p);
       const { body } = p, item = p.item?.topLevelItem || p.item;
       body.replaceChildren();
@@ -1379,6 +2389,7 @@
       const draft = saved?.paperId === paper.id ? saved : { paperId: paper.id, selected: "", query: "", expanded: false, page: 0 };
       drafts.set(body, draft);
       const lifetime = new w.AbortController();
+      const quick = quickTodo(doc, api, tr2, lifetime.signal);
       let frame = new w.AbortController();
       let signature = "";
       function el(parent, tag, text = "", cls = "") {
@@ -1399,8 +2410,8 @@
         signature = next;
         const previous = doc.activeElement;
         const focused = previous && body.contains(previous) ? previous.dataset.tfControl : void 0;
-        const cursor = focused === "search" ? previous?.selectionStart : null;
-        const end = focused === "search" ? previous?.selectionEnd : null;
+        const cursor = focused === "search" || focused === "todo-title" ? previous?.selectionStart : null;
+        const end = focused === "search" || focused === "todo-title" ? previous?.selectionEnd : null;
         frame.abort();
         frame = new w.AbortController();
         const { signal } = frame;
@@ -1451,7 +2462,8 @@
           const head = row(card);
           el(head, "strong", names.get(t.id), "tf-name");
           el(head, "span", labels2[t.stage], "tf-stage");
-          if (t.title !== paper.title) el(card, "span", t.title);
+          const title2 = el(card, "span", t.title, "tf-task-title");
+          title2.title = t.title;
           const meta = row(card);
           const timer2 = el(meta, "span", clock(t.elapsed), running ? "tf-time" : "tf-sub");
           timer2.setAttribute("aria-label", tr2("任务研读时长", "Task reading time"));
@@ -1546,8 +2558,8 @@
                 const link = el(hits, "button", "", "tf-result");
                 link.type = "button";
                 link.dataset.result = r.id;
-                const type = r.kind === "note" ? tr2("笔记", "Note") : tr2("批注", "Annotation");
-                el(link, "span", type + " · " + (names.get(r.taskId || "") || tr2("文献共享", "Shared")), "tf-sub");
+                const type2 = r.kind === "note" ? tr2("笔记", "Note") : tr2("批注", "Annotation");
+                el(link, "span", type2 + " · " + (names.get(r.taskId || "") || tr2("文献共享", "Shared")), "tf-sub");
                 el(link, "span", r.title, "tf-excerpt");
               }
             };
@@ -1568,6 +2580,7 @@
             expand();
           }
         }
+        box.append(quick);
         const footer = row(box, "tf-footer");
         button(footer, tr2("今日工作", "My Day"), () => api.openWindow("main"));
         button(footer, tr2("伴读窗口", "Companion"), () => api.openWindow("companion"));
@@ -1591,8 +2604,13 @@
       pluginID: "taskflow@groele.org",
       header: { l10nID: "taskflow-research-header", l10nArgs: "{}", icon: icon2 },
       sidenav: { l10nID: "taskflow-research-sidenav", icon: icon2 },
-      onInit: ({ body }) => body.ownerDocument.defaultView?.MozXULElement?.insertFTLIfNeeded?.("taskflow.ftl"),
+      onInit: ({ body }) => {
+        ensureHeader(body);
+        const host = body.ownerDocument.defaultView;
+        host?.MozXULElement?.insertFTLIfNeeded?.("taskflow.ftl");
+      },
       onItemChange: (p) => {
+        ensureHeader(p.body);
         dispose(p);
         p.setEnabled?.(!!(p.item?.topLevelItem || p.item)?.isRegularItem?.());
       },
@@ -1609,12 +2627,35 @@
   // src/host/runtime.ts
   var base = "chrome://taskflow/content/";
   var icon = base + "icons/taskflow.svg";
-  var env = { ChromeUtils, IOUtils, PathUtils, dir: Zotero.DataDirectory.dir };
+  var env = {
+    ChromeUtils,
+    IOUtils,
+    PathUtils,
+    dir: Zotero.DataDirectory.dir,
+    schedule(callback, delay) {
+      const timer = setTimeout(callback, delay);
+      return () => clearTimeout(timer);
+    },
+    reportCacheError: (error) => Zotero.logError(error)
+  };
   var cn = String(Zotero.locale || Zotero.getMainWindow()?.navigator.language).startsWith("zh");
   var tr = (zh, en) => cn ? zh : en;
   var log = (err) => Zotero.logError(err);
   function launch() {
-    const windows = /* @__PURE__ */ new Map();
+    const workspace = new WorkspaceWindows(
+      base,
+      (owner) => Services.ww.openWindow(
+        owner,
+        base + "index.html?mode=window",
+        "_blank",
+        "chrome,dialog=no,all,resizable=yes,minimizable=yes,width=720,height=680",
+        { Zotero }
+      ),
+      (windowed2) => app.dispatch({ type: "layout", windowed: windowed2 }),
+      log
+    );
+    let windowed = false;
+    let companion;
     const controls = /* @__PURE__ */ new Map();
     const cleaners = [];
     let stopped = false, store, failed = false;
@@ -1637,29 +2678,36 @@
       if (!store || stopped) throw new Error("TaskFlow unavailable");
       return store;
     };
-    function openWindow(mode = "main") {
+    function openWindow(mode = "main", owner = Zotero.getMainWindow()) {
       if (stopped) return;
       if (!store) {
         Services.prompt.alert(null, "Zotero TaskFlow", failed ? tr("数据库无法打开。请在 TaskFlow 设置中从备份恢复。", "Storage unavailable. Restore a backup in TaskFlow preferences.") : tr("正在加载工作台，请稍候。", "Workspace is loading."));
         return;
       }
-      const previous = windows.get(mode);
-      if (previous && !previous.closed) {
-        previous.focus();
+      if (mode === "main") {
+        try {
+          workspace.open(owner, windowed);
+        } catch (error) {
+          log(error);
+          Services.prompt.alert(null, "Zotero TaskFlow", tr("无法打开工作台，请重新打开 Zotero 主窗口。", "Cannot open the workspace. Reopen the Zotero main window."));
+        }
         return;
       }
-      const size = mode === "main" ? "width=1190,height=800,centerscreen" : "width=420,height=675";
+      if (companion && !companion.closed) {
+        companion.focus();
+        return;
+      }
       const win = Services.ww.openWindow(
-        Zotero.getMainWindow(),
-        base + "index.html?mode=" + mode,
-        "TaskFlow_" + mode,
-        "chrome,dialog=no,all,resizable=yes,minimizable=yes," + size,
+        owner,
+        base + "index.html?mode=companion",
+        "TaskFlow_companion",
+        "chrome,dialog=no,all,resizable=yes,minimizable=yes,width=420,height=675",
         { Zotero }
       );
-      windows.set(mode, win);
+      companion = win;
       win.addEventListener("load", () => {
         win.addEventListener("unload", () => {
-          if (windows.get(mode) === win) windows.delete(mode);
+          if (companion === win) companion = void 0;
         }, { once: true });
       }, { once: true });
       win.focus();
@@ -1667,9 +2715,17 @@
     const app = {
       version,
       openWindow,
+      switchWorkspace: (source, navigation) => workspace.move(source, navigation),
+      navigation: (view) => workspace.navigation(view),
+      workspaceReady: (view) => {
+        void workspace.ready(view);
+      },
       snapshot: () => db().snapshot(),
       subscribe: (listener) => db().subscribe(listener),
-      dispatch: (cmd) => db().dispatch(cmd),
+      async dispatch(cmd) {
+        await db().dispatch(cmd);
+        if (cmd.type === "layout") windowed = cmd.windowed;
+      },
       onLibraryError(fn) {
         warnings.add(fn);
         fn(issue);
@@ -1704,6 +2760,7 @@
       }
     };
     function detach(win) {
+      workspace.detach(win);
       controls.get(win)?.();
       controls.delete(win);
     }
@@ -1713,35 +2770,40 @@
       win.MozXULElement?.insertFTLIfNeeded?.("taskflow.ftl");
       const controller = new win.AbortController();
       const signal = controller.signal;
-      let handle, button;
-      const inject = (attempt) => {
+      let observer, button;
+      const inject = () => {
         const toolbar = doc.getElementById("zotero-items-toolbar") || doc.getElementById("zotero-tb");
-        if (!toolbar) {
-          if (attempt < 25) handle = win.setTimeout(() => inject(attempt + 1), 200);
-          return;
-        }
+        if (!toolbar || signal.aborted || button) return;
+        observer?.disconnect();
         button = doc.createXULElement("toolbarbutton");
         button.id = "taskflow-toolbar-button";
         button.setAttribute("image", icon);
         button.setAttribute("class", "zotero-tb-button toolbarbutton-1 chromeclass-toolbar-additional");
         button.setAttribute("label", "Zotero TaskFlow");
-        button.setAttribute("tooltiptext", tr("打开今日工作", "Open My Day") + " (Ctrl+Alt+T)");
-        button.addEventListener("command", () => openWindow(), { signal });
-        toolbar.appendChild(button);
+        button.setAttribute("tooltiptext", tr("打开工作台", "Open workspace") + " (Ctrl+Alt+T)");
+        button.addEventListener("command", () => openWindow("main", win), { signal });
+        const boundary = Array.from(toolbar.children).find((node) => node.localName === "toolbarspring" || node.localName === "spacer" && Number(node.getAttribute("flex")) > 0 || node.matches("#zotero-tb-search-spinner,#zotero-tb-search,#zotero-tb-search-textbox,quick-search-textbox,.zotero-search-box"));
+        toolbar.insertBefore(button, boundary ?? null);
+        const glyph = button.querySelector(".toolbarbutton-icon, image, img");
+        if (glyph) Object.assign(glyph.style, { width: "20px", height: "20px", maxWidth: "20px", maxHeight: "20px" });
       };
       controls.set(win, () => {
         controller.abort();
-        win.clearTimeout(handle);
+        observer?.disconnect();
         button?.remove();
       });
       win.addEventListener("unload", () => detach(win), { once: true, signal });
       win.addEventListener("keydown", (e) => {
         if (e.ctrlKey && e.altKey && !e.shiftKey && e.code === "KeyT" && !e.repeat) {
           e.preventDefault();
-          openWindow();
+          openWindow("main", win);
         }
       }, { signal });
-      inject(0);
+      inject();
+      if (!button) {
+        observer = new win.MutationObserver(inject);
+        observer.observe(doc.documentElement, { childList: true, subtree: true });
+      }
     }
     async function startData() {
       const opened = await openStore(env);
@@ -1750,6 +2812,7 @@
         return;
       }
       store = opened;
+      windowed = !!opened.snapshot().settings.windowed;
       try {
         library = connect(Zotero, opened, libraryError);
         try {
@@ -1794,8 +2857,9 @@
     async function shutdown() {
       stopped = true;
       await app.ready?.catch(log);
-      for (const win of windows.values()) if (!win.closed) win.close();
-      windows.clear();
+      workspace.closeAll();
+      if (companion && !companion.closed) companion.close();
+      companion = void 0;
       for (const win of controls.keys()) detach(win);
       for (const clean of cleaners.splice(0)) try {
         clean();

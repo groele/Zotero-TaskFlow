@@ -1,4 +1,5 @@
 import type { State } from './contract'
+import { fields, storageSchema as schema, validateSnapshot } from './local-format'
 import { emptyState } from './domain'
 import { assertState, check } from './validation'
 
@@ -12,7 +13,6 @@ export interface Connection {
 }
 const kinds = ['projects', 'papers', 'tasks', 'candidates', 'results', 'sessions'] as const
 type Kind = typeof kinds[number]
-const schema = 1
 
 function rowsOf(s: State, compare?: State) {
   const rows = new Map<string, [Kind, string, string | null]>()
@@ -55,7 +55,7 @@ async function write(db: Connection, before: State | null, next: State) {
       ' ON CONFLICT(id) DO UPDATE SET body=excluded.body, project_paper=excluded.project_paper',
       entries.flatMap(([k, row]) => [k, ...row]))
   }
-  const meta = JSON.stringify({ focus: next.focus, settings: next.settings, counts: kinds.map(k => next[k].length) })
+  const meta = JSON.stringify({ focus: next.focus, freeElapsed: next.freeElapsed, settings: next.settings, counts: kinds.map(k => next[k].length) })
   await db.execute('INSERT INTO workspace (singleton,revision,meta) VALUES (1,?,?) ' +
     'ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision, meta=excluded.meta', [next.revision, meta])
 }
@@ -85,10 +85,13 @@ export async function readState(db: Connection): Promise<State> {
   const header = await db.execute('SELECT revision,meta FROM workspace WHERE singleton = 1')
   check(header.length === 1, '工作台数据头缺失')
   const meta = JSON.parse(String(header[0].getResultByName('meta')))
+  fields('meta',meta)
+  check(Array.isArray(meta.counts) && meta.counts.length === kinds.length)
   const state = emptyState()
   state.revision = Number(header[0].getResultByName('revision'))
   state.focus = meta.focus
   state.settings = meta.settings
+  if (meta.freeElapsed !== undefined) state.freeElapsed = meta.freeElapsed
   const records = await db.execute('SELECT id,kind,body,project_paper FROM records ORDER BY rowid')
   for (const row of records) {
     const kind = row.getResultByName('kind') as Kind
@@ -96,6 +99,7 @@ export async function readState(db: Connection): Promise<State> {
     state[kind].push(JSON.parse(String(row.getResultByName('body'))))
   }
   check(kinds.every((key, i) => state[key].length === meta.counts[i]), '工作台记录缺失')
+  validateSnapshot(state)
   assertState(state)
   const expected = rowsOf(state)
   for (const row of records) {

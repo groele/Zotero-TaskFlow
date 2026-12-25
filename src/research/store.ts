@@ -1,4 +1,6 @@
 import type { Command, State, Store } from './contract'
+import { fields, focusCache, recoveryTime, storageSchema, validateSnapshot, workspaceName } from './local-format'
+import type { LocalBackup, FocusCache } from './local-format'
 import { commit, initialize, readState } from './database'
 import type { Connection } from './database'
 import { copy, emptyState, transition } from './domain'
@@ -11,11 +13,14 @@ interface Environment {
     makeDirectory(path: string, options?: { ignoreExisting: boolean }): Promise<unknown>
     getChildren(path: string): Promise<string[]>
     readUTF8(path: string): Promise<string>
-    writeUTF8(path: string, value: string, options: { tmpPath: string }): Promise<unknown>
+    writeUTF8(path: string, value: string, options: { tmpPath: string; flush: boolean }): Promise<unknown>
+    remove(path: string, options: { ignoreAbsent: boolean }): Promise<unknown>
     stat(path: string): Promise<{ size: number; lastModified?: number }>
   }
   PathUtils: { join(...parts: string[]): string }
   dir: string
+  schedule?(callback: () => void, delay: number): () => void
+  reportCacheError?(error: unknown): void
 }
 
 function paths(env: Environment) {
@@ -25,8 +30,9 @@ function paths(env: Environment) {
   const marker = path.join(env.dir, 'taskflow-research.active.json')
   const manual = path.join(root, 'backup.json')
   const automatic = path.join(root, 'last-close.json')
-  const save = (file: string, payload: unknown) =>
-    io.writeUTF8(file, JSON.stringify(payload), { tmpPath: file + '.tmp' })
+  const cache = path.join(root, 'focus-cache.json')
+  const save = (file: string, payload: LocalBackup | FocusCache | {schema: number; file: string}) =>
+    io.writeUTF8(file, JSON.stringify(payload, null, 2) + '\n', { tmpPath: file + '.tmp', flush: true })
   const read = async (file: string) => JSON.parse(await io.readUTF8(file))
   const connect = (file: string): Promise<Connection> => {
     const { Sqlite } = env.ChromeUtils.importESModule('resource://gre/modules/Sqlite.sys.mjs')
@@ -34,8 +40,9 @@ function paths(env: Environment) {
   }
   const location = async () => {
     const entry = await read(marker)
-    check(entry?.schema === 1 && typeof entry.file === 'string' &&
-      /^workspace-[a-z0-9-]+\.sqlite$/.test(entry.file), '工作台初始化记录损坏')
+    fields('marker',entry)
+    check(entry.schema === storageSchema && typeof entry.file === 'string' &&
+      workspaceName.test(entry.file), '工作台初始化记录损坏')
     const file = path.join(root, entry.file)
     check(await io.exists(file) && (await io.stat(file)).size > 0, '工作台数据库缺失或为空，请恢复备份')
     return entry.file as string
@@ -51,10 +58,10 @@ function paths(env: Environment) {
       await db.close()
     }
     // Publish a new generation only after the database is complete and closed.
-    await save(marker, { schema: 1, file })
+    await save(marker, { schema: storageSchema, file })
     return file
   }
-  return { io, root, marker, manual, automatic, save, read, connect, create, location }
+  return { io, root, marker, manual, automatic, cache, save, read, connect, create, location }
 }
 
 export async function restoreStore(env: Environment): Promise<void> {
@@ -64,8 +71,11 @@ export async function restoreStore(env: Environment): Promise<void> {
     try {
       if (!await p.io.exists(file)) continue
       const backup = await p.read(file)
-      check(backup?.format === 'taskflow-research' && backup.schema === 1, '备份格式不受支持')
+      // Older schema-1 backups lacked savedAt. Normalize only that documented exception.
+      fields('backup',{ savedAt: 0, ...backup })
+      check(backup?.format === 'taskflow-research' && backup.schema === storageSchema, '备份格式不受支持')
       const state: State = backup.state
+      validateSnapshot(state)
       assertState(state)
       // Early schema-1 backups have no timestamp. Use their filesystem modification time.
       const savedAt = backup.savedAt === undefined ? (await p.io.stat(file)).lastModified ?? 0 : backup.savedAt
@@ -96,13 +106,24 @@ export async function openStore(env: Environment): Promise<Store & { backup(): P
   const file = await p.location()
   const db = await p.connect(file)
   let state: State
+  async function clearCache(){
+    try { await p.io.remove(p.cache, { ignoreAbsent: true }) }
+    catch (error) { env.reportCacheError?.(error) }
+  }
   try {
     state = await readState(db)
     if (state.focus) {
-      // Crash recovery: never attribute offline time to a paper.
-      const next = { ...state, focus: null, revision: state.revision + 1 }
+      // Recover only a confirmed interval. Never charge downtime or trust foreign cache data.
+      let through: number | undefined
+      try {
+        if (await p.io.exists(p.cache) && (await p.io.stat(p.cache)).size <= 4096) {
+          through = recoveryTime(await p.read(p.cache), state, file, Date.now())
+        }
+      } catch (error) { env.reportCacheError?.(error) }
+      const next = transition(state, { type: 'stop', id: state.focus.taskId }, through ?? state.focus.since)
       await commit(db, state, next)
       state = next
+      await clearCache()
     }
   } catch (error) {
     await db.close()
@@ -122,13 +143,38 @@ export async function openStore(env: Environment): Promise<Store & { backup(): P
   async function verifyLocation() {
     check(await p.location() === file, '工作台数据库已更换，请重新打开')
   }
+  let cancelCheckpoint: (() => void) | undefined
+  function scheduleCheckpoint(){
+    if (closing || !state.focus || cancelCheckpoint || !env.schedule) return
+    cancelCheckpoint = env.schedule(() => {
+      if (closing) return
+      void enqueue(async () => {
+        const record = focusCache(state, file, Date.now())
+        if (!record) return
+        await verifyLocation()
+        const rows = await db.execute('SELECT revision FROM workspace WHERE singleton = 1')
+        check(rows[0]?.getResultByName('revision') === state.revision, '数据库版本已变化，停止本次缓存写入')
+        await p.save(p.cache, record)
+      }).catch(error => env.reportCacheError?.(error)).finally(() => {
+        cancelCheckpoint = undefined
+        scheduleCheckpoint()
+      })
+    }, 15000)
+  }
   async function apply(command: Command, at: number) {
     const next = transition(state, command, at)
     if (next === state) return
     await verifyLocation()
     await commit(db, state, next)
+    const wasActive = !!state.focus
     state = next
     snapshotText = undefined
+    if (state.focus) scheduleCheckpoint()
+    else if (wasActive) {
+      cancelCheckpoint?.()
+      cancelCheckpoint = undefined
+      await clearCache()
+    }
     for (const listener of [...listeners]) {
       try { listener(snapshot()) } catch { /* A closed view must not invalidate a committed command. */ }
     }
@@ -140,7 +186,7 @@ export async function openStore(env: Environment): Promise<Store & { backup(): P
     check(JSON.stringify(persisted) === JSON.stringify(state), '工作台数据已更改，保留原备份')
     // A manual backup includes the current interval, without stopping the live timer.
     const saved = state.focus ? transition(state, { type: 'stop', id: state.focus.taskId }, Date.now()) : state
-    await p.save(target, { format: 'taskflow-research', schema: 1, savedAt: Date.now(), state: saved })
+    await p.save(target, { format: 'taskflow-research', schema: storageSchema, savedAt: Date.now(), state: saved })
   }
   return {
     snapshot,
@@ -157,6 +203,8 @@ export async function openStore(env: Environment): Promise<Store & { backup(): P
     backup: () => enqueue(() => backup(p.manual)),
     close() {
       if (!closing) {
+        cancelCheckpoint?.()
+        cancelCheckpoint = undefined
         const at = Date.now()
         closing = tail.then(async () => {
           try {

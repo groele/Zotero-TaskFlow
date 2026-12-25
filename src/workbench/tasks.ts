@@ -1,6 +1,7 @@
 import {UI,clock,day,dueNow,onToday,stages} from './ui'
 import {planningBar,selectTask} from './planning'
 import {draggable,acceptDrop} from './drag'
+import {freeFocus} from './free-focus'
 import {contours} from './overview'
 import {taskEditor,projectEditor} from './editors'
 import type { Task } from '../research/contract'
@@ -35,9 +36,10 @@ export function taskRow(ui:UI,t:Task,compact=false) {
  const {el,button,tr,today,dispatch}=ui
  const done=t.stage==='done',active=ui.state.focus?.taskId===t.id
  const toggle=button(done?tr('重新打开任务','Reopen task'):tr('完成任务','Complete'),
-  ()=>dispatch({type:'edit',id:t.id,changes:{stage:done?t.steps.length?'deep':'skim':'done'}}),done?'done':undefined,'circle',true)
+  ()=>dispatch({type:'edit',id:t.id,changes:{stage:done?t.kind==='todo'?'todo':t.steps.length?'deep':'skim':'done'}}),done?'done':undefined,'circle',true)
  const name=button(t.title,()=>taskEditor(ui,t),t.important?'flag':undefined,'title')
- const meta=el('div','meta',el('span','',ui.projectName(t.projectId)),el('span','stage '+t.stage,ui.labels[t.stage]))
+ const meta=el('div','meta',t.kind==='todo'?tr('日常待办','To-do'):ui.projectName(t.projectId),
+  (t.kind!=='todo'||done)&&el('span','stage '+t.stage,ui.labels[t.stage]))
  if(t.paperId&&ui.papers.get(t.paperId)?.missing)meta.append(el('span','warning',tr('关联失效','Unavailable')))
  if(t.planned&&!done)meta.append(el('span','',t.planned<today?tr('延续自 ','Carried from ')+t.planned:t.planned===today?tr('今天','Today'):tr('计划 ','Plan ')+t.planned))
  if(t.due&&!done)meta.append(el('span',t.due<today?'warning':'',t.due<today?tr('已逾期 ','Overdue ')+t.due:t.due===today?tr('今天截止','Due today'):tr('截止 ','Due ')+t.due))
@@ -52,11 +54,11 @@ export function taskRow(ui:UI,t:Task,compact=false) {
 export function focusBanner(ui:UI,t:Task) {
  const {tr,el,button,dispatch}=ui
  return el('section','focus',contours(ui),el('div','copy',el('strong','signal',tr('正在专注','Focusing')),button(t.title,()=>taskEditor(ui,t),undefined,'title'),
-  el('div','meta',ui.projectName(t.projectId),el('span','stage',ui.labels[t.stage]),
+  el('div','meta',t.kind==='todo'?tr('日常待办','To-do'):ui.projectName(t.projectId),t.kind!=='todo'&&el('span','stage',ui.labels[t.stage]),
    !!t.planned&&t.planned<ui.today&&el('span','',tr('延续自 ','Carried from ')+t.planned),
    !!t.due&&el('span',t.due<ui.today?'warning':'',t.due<ui.today?tr('已逾期 ','Overdue ')+t.due:tr('截止 ','Due ')+t.due))),
   timer(ui,t),controls(ui,t,true),
-  ui.compact&&el('div','toolbar',t.stage!=='deep'&&button(tr('进入精读','Deep reading'),()=>dispatch({type:'edit',id:t.id,changes:{stage:'deep'}}),'book'),
+  ui.compact&&el('div','toolbar',t.kind!=='todo'&&t.stage!=='deep'&&button(tr('进入精读','Deep reading'),()=>dispatch({type:'edit',id:t.id,changes:{stage:'deep'}}),'book'),
    button(tr('完成任务','Complete'),()=>dispatch({type:'edit',id:t.id,changes:{stage:'done'}}),'done')))
 }
 
@@ -82,7 +84,9 @@ export function list(ui:UI,all:Task[]) {
  const home=ui.page==='today',active=ui.state.focus?.taskId
  const block=el('div','stack')
  if(!home)all=planningBar(ui,all,block)
- const activeTask=ui.planning?undefined:all.find(t=>t.id===active)
+ const free=home&&active==null&&ui.state.freeElapsed!==undefined
+ if(free)block.append(freeFocus(ui))
+ const activeTask=ui.planning?undefined:home&&active?ui.taskMap.get(active):all.find(t=>t.id===active)
  if(activeTask)block.append(focusBanner(ui,activeTask))
  const available=activeTask?all.filter(t=>t.id!==active):all
  if(home){
@@ -93,14 +97,14 @@ export function list(ui:UI,all:Task[]) {
   const suggested=available.filter(t=>!onToday(t,today)&&t.stage!=='done'&&!t.planned)
   if(overdue.length)block.append(group(ui,tr('已逾期','Overdue'),overdue))
   if(next.length)block.append(group(ui,tr('今日计划','Today’s plan'),next))
-  if(!ui.state.projects.length&&!ui.state.tasks.length&&!ui.query){
+  if(!free&&!ui.state.projects.length&&!ui.state.tasks.length&&!ui.query){
    const entry=el('section','welcome',contours(ui),el('div','mark',ui.icon('book')),
     el('h2','',tr('从一组文献开始','Start your reading project')),
     el('p','',tr('关联 Zotero 分类，筛选值得研读的论文，再安排到今天。','Link a collection, choose papers and plan your day.')),
     el('div','toolbar',ui.button(tr('建立科研项目','Create project'),()=>projectEditor(ui),'projects','primary'),
      ui.button(tr('直接安排任务','Plan a task'),()=>taskEditor(ui,undefined,today),'plus','link')))
    block.append(entry)
-  }else if(!todayTasks.length&&!activeTask)block.append(placeholder(ui,ui.query?tr('没有匹配的任务','No matching tasks'):
+  }else if(!free&&!todayTasks.length&&!activeTask)block.append(placeholder(ui,ui.query?tr('没有匹配的任务','No matching tasks'):
    tr('今天暂无待办，可安排下一篇文献。','Your schedule is clear. Choose your next read.'),
    ui.button(tr('安排任务','Plan task'),()=>taskEditor(ui,undefined,today),'plus','primary'),
    ui.button(tr('浏览待筛选文献','Open inbox'),()=>ui.go('pool'),'pool')))
@@ -124,7 +128,7 @@ export function columns(ui:UI,all:Task[]){
  const names=board?stages.map(s=>ui.labels[s]):[tr('重要且紧急','Do first'),tr('重要不紧急','Schedule'),tr('紧急不重要','Delegate'),tr('不紧急不重要','Later')]
  const groups=names.map(()=>[] as Task[])
  for(const t of all){
-  if(!board&&t.stage==='done')continue
+  if(board?t.kind==='todo':t.stage==='done')continue
   groups[board?stages.indexOf(t.stage):(t.important?0:2)+(dueNow(t,today)?0:1)].push(t)
  }
  groups.forEach((a,i)=>{

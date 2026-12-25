@@ -25,7 +25,7 @@ function fixture(t){
  const button=txt=>[...body.querySelectorAll('button')].find(b=>b.textContent===txt)
  const render=()=>hook.onRender({body,item})
  t.after(()=>{dispose();w.close()})
- return {w,body,state,commands,opened,paint,button,callbacks,render}
+ return {w,body,state,commands,opened,paint,button,callbacks,render,api}
 }
 
 test('side pane makes scheduling independent of deadline and shares global focus',t=>{
@@ -107,4 +107,57 @@ test('uses HTML namespace and text nodes, never renders untrusted markup',t=>{
  assert.equal(body.querySelector('button').namespaceURI,'http://www.w3.org/1999/xhtml')
  assert.equal(body.querySelector('img,script'),null)
  assert.match(body.querySelector('.tf-task').textContent,/img src=/)
+})
+
+test('pane repairs a blank section heading and keeps the paper title visible',t=>{
+ const {render,body,w}=fixture(t)
+ const section=w.document.createElement('collapsible-section')
+ body.replaceWith(section)
+ section.append(body)
+ render()
+ assert.equal(section.getAttribute('label'),'研读任务')
+ assert.equal(body.querySelector('.tf-task-title').textContent,'Research')
+ section.setAttribute('label','Custom')
+ render()
+ assert.equal(section.getAttribute('label'),'Custom')
+})
+
+test('quick to-do rejects blank values, survives refresh and failures, and submits once without a paper',async t=>{
+ const {state,render,w,body,button,paint,commands,api}=fixture(t)
+ state.projects=[]
+ state.tasks[0].projectId=''
+ render()
+ const key=(target,key,isComposing=false)=>target.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,isComposing}))
+ const launch=button('＋ 新建待办')
+ launch.click()
+ const title=body.querySelector('.tf-quick input[type=text]')
+ assert.equal(w.document.activeElement,title)
+ title.value='  '
+ key(title,'Enter')
+ assert.equal(commands.length,0)
+ title.value='  Book lab  '
+ key(title,'Enter',true)
+ assert.equal(commands.length,0)
+ state.tasks[0].stage='deep'
+ paint()
+ assert.equal(w.document.activeElement,title)
+ const date=body.querySelector('.tf-quick input[type=date]')
+ assert.match(date.value,/^\d{4}-\d{2}-\d{2}$/)
+ date.value='2030-05-02'
+ const dispatch=api.dispatch
+ api.dispatch=async()=>{throw Error('Offline')}
+ button('保存').click()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.match(body.querySelector('.tf-quick').textContent,/Offline/)
+ assert.equal(title.value,'  Book lab  ')
+ api.dispatch=dispatch
+ key(title,'Enter')
+ key(title,'Enter')
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(commands,[{type:'todo',title:'Book lab',planned:'2030-05-02'}])
+ assert.equal(launch.hidden,false)
+ launch.click()
+ key(body.querySelector('.tf-quick input'),'Escape')
+ assert.equal(body.querySelector('.tf-quick form'),null)
+ assert.equal(commands.length,1)
 })

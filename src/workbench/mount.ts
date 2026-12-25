@@ -1,10 +1,11 @@
 import {stepLabel} from '../research/checklist'
 import {UI,day,clock,onToday} from './ui'
+import {freeFocus} from './free-focus'
 import {daySummary,updateTotal,issueBanner} from './overview'
 import type {Page} from './ui'
 import {list,calendar,columns,focusBanner,placeholder,group} from './tasks'
 import {pool,projects,review} from './library'
-import {taskEditor,projectEditor} from './editors'
+import {taskEditor,projectEditor,todoEditor} from './editors'
 import type {WorkbenchAPI} from '../research/contract'
 
 function sidebar(ui:UI){
@@ -45,7 +46,7 @@ function sidebar(ui:UI){
 
 function companion(ui:UI){
  const {el,state,button,tr}=ui
- const task=state.focus&&ui.taskMap.get(state.focus.taskId)
+ const task=state.focus?.taskId?ui.taskMap.get(state.focus.taskId):undefined
  const main=el('main','small',el('header','',el('h3','',tr('伴读','Companion')),
   button(tr('打开工作台','Workbench'),()=>ui.api.openWindow('main'),'companion','link')))
  if(ui.issue)main.append(issueBanner(ui))
@@ -64,8 +65,9 @@ function companion(ui:UI){
    main.append(el('label','check step',check,title))
   })
  }else{
+  main.append(freeFocus(ui))
   const open=state.tasks.filter(t=>t.stage!=='done').sort((a,b)=>Number(onToday(b,ui.today))-Number(onToday(a,ui.today)))
-  main.append(open.length?group(ui,tr('选择专注任务','Choose a task'),open,true):
+  if(open.length||state.freeElapsed===undefined)main.append(open.length?group(ui,tr('选择专注任务','Choose a task'),open,true):
    placeholder(ui,tr('没有待办任务','No open tasks'),button(tr('新建任务','New task'),()=>taskEditor(ui,undefined,ui.today),'plus','primary')))
  }
  return main
@@ -75,6 +77,17 @@ function mainPage(ui:UI){
  const {tr,el,button,page,labels}=ui
  const toolbar=el('div','toolbar')
  const main=el('main','')
+ if(ui.api.switchWorkspace){
+  const tab=ui.win.parent!==ui.win
+  const move=button(tab?tr('独立窗口','Open in window'):tr('移回标签页','Move to tab'),()=>{
+   if(ui.scheduling||ui.modal.open)return
+   const {page,project,poolProject,query,month,limit,filter,taskFilter,selected,collapsed,expandedDays,planning,planDate,schedule}=ui
+   ui.api.switchWorkspace?.(ui.win,{page,project,poolProject,query,month:+month,limit,filter,taskFilter,
+    selected:[...selected],collapsed:[...collapsed],expandedDays:[...expandedDays],scroll:main.scrollTop,
+    planning,planDate,schedule:[...schedule],reviewDays:ui.reviewDays})
+  },tab?'popout':'dock','view-switch')
+  toolbar.append(move)
+ }
  const search=ui.input('search',ui.query,tr('搜索','Search'))
  search.placeholder=page==='pool'?tr('搜索文献、作者、年份','Title, author or year'):page==='projects'?tr('搜索项目','Find projects'):tr('搜索任务或项目','Find tasks or projects')
  search.oninput=()=>{ui.query=search.value;if(page!=='pool')ui.selected.clear();ui.schedule.clear();ui.limit=60;content()}
@@ -87,6 +100,7 @@ function mainPage(ui:UI){
   if(p)toolbar.append(button(tr('编辑项目','Edit project'),()=>projectEditor(ui,p),'edit','icon',true),
     button(labels.pool,()=>ui.go('pool',p.id),'pool'))
  }
+ if(page==='today'||page==='tasks')toolbar.append(button(tr('新建待办','New to-do'),()=>todoEditor(ui),'plus'))
  if(page==='pool'||page==='projects')toolbar.append(refresh,button(tr('新建项目','New project'),()=>projectEditor(ui),'plus','primary'))
  else toolbar.append(button(tr('新建任务','New task'),()=>taskEditor(ui,undefined,page==='today'?ui.today:''),'plus','primary'))
  const toggle=button(tr('导航','Navigation'),()=>ui.root.classList.toggle('expanded'),'menu','icon menu',true)
@@ -94,7 +108,17 @@ function mainPage(ui:UI){
  const date=new Date().toLocaleDateString(ui.zh?'zh-CN':'en',{month:'long',day:'numeric',weekday:'long'})
  const panel=el('div','page')
  const head=el('div','page-title',el('h1','',labels[page]),page==='today'&&el('small','date-label',date))
- if(page==='today'&&ui.state.tasks.length)head.append(daySummary(ui))
+ if(page==='today'){
+  if(!ui.state.focus&&ui.state.freeElapsed===undefined)head.append(freeFocus(ui))
+  if(ui.state.tasks.length||ui.state.sessions.length||ui.state.focus)head.append(daySummary(ui))
+ }
+ if(page!=='today'&&ui.state.focus?.taskId===null){
+  const live=button(tr('返回自由专注','Return to free focus'),()=>ui.go('today'),'time','live-clock',true)
+  const value=el('time','',clock((ui.state.freeElapsed??0)+Math.max(0,Date.now()-ui.state.focus.since)))
+  value.dataset.timer='free'
+  live.append(value)
+  head.append(live)
+ }
  if(page==='board')head.append(el('small','hint',tr('拖动卡片切换研读阶段','Drag a task to change its stage')))
  if(page==='calendar')head.append(el('small','hint',tr('拖动调整计划日，截止日不变','Drag to reschedule without moving deadlines')))
  main.append(top,head)
@@ -149,7 +173,8 @@ export function mount(root:HTMLElement,api:WorkbenchAPI,mode:'main'|'companion')
   if(total)updateTotal(total,ui)
   const focus=ui.state.focus
   if(focus)for(const node of body.querySelectorAll('time[data-timer]')){
-   node.textContent=clock((ui.taskMap.get(focus.taskId)?.elapsed||0)+Math.max(0,Date.now()-focus.since))
+   const base=focus.taskId===null?ui.state.freeElapsed:ui.taskMap.get(focus.taskId)?.elapsed
+   node.textContent=clock((base??0)+Math.max(0,Date.now()-focus.since))
   }
  },1000)
  win.addEventListener('unload',cleanup,{signal})
@@ -163,6 +188,13 @@ export function mount(root:HTMLElement,api:WorkbenchAPI,mode:'main'|'companion')
  body.addEventListener('click',e=>{
   if(e.target instanceof win.Element&&e.target.closest('main')&&!e.target.closest('.menu'))root.classList.remove('expanded')
  },{signal})
+ const saved=ui.compact?undefined:api.navigation?.(win)
+ if(saved){
+  const {month,scroll,selected,collapsed,expandedDays,schedule,...fields}=saved
+  Object.assign(ui,fields,{month:new Date(month),selected:new Set(selected),collapsed:new Set(collapsed),
+   expandedDays:new Set(expandedDays),schedule:new Map(schedule)})
+ }
  ui.sync(ui.state);ui.render()
+ if(saved)body.querySelector('main')!.scrollTop=saved.scroll
  return cleanup
 }

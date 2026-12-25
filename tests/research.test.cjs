@@ -64,6 +64,7 @@ function fixture(t) {
     dir, PathUtils: path,
     ChromeUtils: { importESModule(name) { assert.equal(name, 'resource://gre/modules/Sqlite.sys.mjs'); return { Sqlite } } },
     IOUtils: {
+      remove: p => fs.rmSync(p,{force:true}),
       exists: fs.existsSync, stat(file) {
         const { size, mtimeMs } = fs.statSync(file)
         return { size, lastModified: Math.trunc(mtimeMs) }
@@ -640,4 +641,174 @@ test('three projects share 1000 papers; a failed middle admission can be retried
   const reopened = await openStore(env)
   assert.deepEqual(reopened.snapshot(), s.snapshot())
   await reopened.close()
+})
+
+test('window choice is optional on older workspaces and independent of library writeback',()=>{
+ const apply=commands()
+ assert.deepEqual(apply({type:'layout',windowed:true}).settings,{notes:false,tags:false,windowed:true})
+ assert.deepEqual(apply({type:'settings',notes:true,tags:true}).settings,{notes:true,tags:true,windowed:true})
+ assert.deepEqual(apply({type:'layout',windowed:false}).settings,{notes:true,tags:true,windowed:false})
+ assert.throws(()=>apply({type:'layout',windowed:'true'}))
+})
+
+test('free focus pauses on task switch, excludes breaks and never assigns paper results',()=>{
+ const send=commands()
+ const id=send({...create,paper},100).tasks[0].id
+ const start={type:'start',id:null}
+ const active=send(start,200)
+ assert.equal(send(start,220),active)
+ const linked=send({type:'result',result},250)
+ assert.equal(linked.results[0].taskId,undefined)
+ assert.equal(send({type:'start',id},500).freeElapsed,300)
+ assert.equal(send({type:'stop',id:null},650).focus.taskId,id)
+ const resumed=send(start,800)
+ assert.equal(resumed.tasks[0].elapsed,300)
+ const paused=send({type:'stop',id:null},1300)
+ assert.equal(paused.freeElapsed,800)
+ const ended=send({type:'endFree'},1500)
+ assert.equal(ended.freeElapsed,undefined)
+ assert.equal(ended.focus,null)
+ assert.deepEqual(ended.sessions.map(s=>[s.taskId,s.start,s.end]),[[null,200,500],[id,500,800],[null,800,1300]])
+ assert.equal(send(start,2000).freeElapsed,0)
+ assert.equal(send({type:'endFree'},2100).sessions.at(-1).end,2100)
+ assert.equal(active.sessions.length,0)
+})
+
+test('free focus persists in SQLite and manual backups without billing offline time',async t=>{
+ const {env}=fixture(t)
+ const clock=t.mock.method(Date,'now',()=>1000)
+ const store=await openStore(env)
+ await store.dispatch({type:'start',id:null})
+ clock.mock.mockImplementation(()=>4000)
+ await store.backup()
+ assert.equal(store.snapshot().focus.since,1000)
+ await store.close()
+ clock.mock.mockImplementation(()=>20000)
+ const reopened=await openStore(env)
+ assert.equal(reopened.snapshot().focus,null)
+ assert.equal(reopened.snapshot().freeElapsed,3000)
+ await reopened.dispatch({type:'start',id:null})
+ clock.mock.mockImplementation(()=>22000)
+ await reopened.dispatch({type:'endFree'})
+ await reopened.close()
+ const last=await openStore(env)
+ assert.equal(last.snapshot().freeElapsed,undefined)
+ assert.equal(last.snapshot().tasks.length,0)
+ assert.deepEqual(last.snapshot().sessions.map(s=>s.end-s.start),[3000,2000])
+ await last.close()
+})
+
+function localTimer(t){
+ const f=fixture(t)
+ const clock=t.mock.method(Date,'now',()=>1000)
+ const cache=path.join(f.root,'focus-cache.json')
+ const scheduled=new Set(), errors=[]
+ f.env.reportCacheError=error=>errors.push(error)
+ f.env.schedule=(action,delay)=>{
+  assert.equal(delay,15000)
+  scheduled.add(action)
+  return ()=>scheduled.delete(action)
+ }
+ const tick=async time=>{
+  clock.mock.mockImplementation(()=>time)
+  assert.equal(scheduled.size,1)
+  const [action]=scheduled
+  scheduled.delete(action)
+  action()
+  await new Promise(resolve=>setImmediate(resolve))
+ }
+ const crash=()=>{
+  scheduled.clear()
+  for(const db of f.connections)db.close()
+  f.connections.clear()
+  clock.mock.mockImplementation(()=>80000)
+ }
+ return {...f,cache,tick,crash,scheduled,errors}
+}
+test('a small checkpoint recovers only confirmed local time and cannot replay after restart',async t=>{
+ const {env,cache,tick,crash,scheduled,filename}=localTimer(t)
+ const store=await openStore(env)
+ assert.equal(scheduled.size,0)
+ await store.dispatch({type:'start',id:null})
+ const before=store.snapshot()
+ await tick(16000)
+ assert.deepEqual(store.snapshot(),before)
+ const text=fs.readFileSync(cache,'utf8')
+ assert.deepEqual(JSON.parse(text),{format:'taskflow-focus-cache',schema:1,database:path.basename(filename()),startedRevision:1,taskId:null,since:1000,through:16000})
+ await store.dispatch({...create,title:'confidential'})
+ assert.doesNotMatch(text,/confidential|title|notes/)
+ crash()
+ const next=await openStore(env)
+ assert.equal(next.snapshot().freeElapsed,15000)
+ assert.equal(next.snapshot().focus,null)
+ assert.equal(next.snapshot().sessions.length,1)
+ assert.equal(fs.existsSync(cache),false)
+ await next.close()
+ fs.writeFileSync(cache,text)
+ const final=await openStore(env)
+ assert.equal(final.snapshot().sessions.length,1)
+ await final.close()
+})
+
+test('checkpoint updates for task focus serialize after failed writes and never double-bill',async t=>{
+ const {env,cache,tick,crash,errors}=localTimer(t)
+ const store=await openStore(env)
+ await store.dispatch(create)
+ const id=store.snapshot().tasks[0].id
+ await store.dispatch({type:'start',id})
+ const write=env.IOUtils.writeUTF8
+ env.IOUtils.writeUTF8=()=>{throw Error('full')}
+ await tick(16000)
+ assert.equal(errors.length,1)
+ assert.equal(fs.existsSync(cache),false)
+ env.IOUtils.writeUTF8=write
+ await tick(31000)
+ crash()
+ const next=await openStore(env)
+ assert.equal(next.snapshot().tasks[0].elapsed,30000)
+ assert.deepEqual(next.snapshot().sessions,[{taskId:id,start:1000,end:31000}])
+ await next.close()
+})
+
+test('foreign, invalid, future or mismatched cache records never affect stored time',async t=>{
+ const clock=t.mock.method(Date,'now',()=>1000)
+ for(const mutate of [
+  ()=>'{',()=> 'x'.repeat(4100),
+  ...[{database:'other'},{startedRevision:100},{taskId:'unknown'},{through:90000},{since:900},{schema:2},{title:'extra'}]
+   .map(fields=>c=>JSON.stringify({...c,...fields}))
+ ]){
+  const f=fixture(t)
+  clock.mock.mockImplementation(()=>1000)
+  const store=await openStore(f.env)
+  await store.dispatch({type:'start',id:null})
+  const cache=path.join(f.root,'focus-cache.json')
+  const focus=store.snapshot().focus
+  const record={format:'taskflow-focus-cache',schema:1,database:path.basename(f.filename()),...focus,through:16000}
+  clock.mock.mockImplementation(()=>80000)
+  fs.writeFileSync(cache,mutate(record))
+  for(const db of f.connections)db.close()
+  f.connections.clear()
+  const next=await openStore(f.env)
+  assert.equal(next.snapshot().sessions.length,0)
+  assert.equal(next.snapshot().freeElapsed,0)
+  await next.close()
+ }
+})
+
+test('unknown fields and overlapping session records are rejected before restore',async t=>{
+ const {env,root,filename}=fixture(t)
+ const store=await openStore(env)
+ await store.dispatch(create)
+ await store.close()
+ const previous=filename()
+ const auto=path.join(root,'last-close.json')
+ const data=JSON.parse(fs.readFileSync(auto,'utf8'))
+ data.state.tasks[0].badKey='unexpected'
+ fs.writeFileSync(auto,JSON.stringify(data))
+ await assert.rejects(restoreStore(env))
+ delete data.state.tasks[0].badKey
+ data.state.sessions=[{taskId:null,start:10,end:20},{taskId:null,start:19,end:30}]
+ fs.writeFileSync(auto,JSON.stringify(data))
+ await assert.rejects(restoreStore(env))
+ assert.equal(filename(),previous)
 })

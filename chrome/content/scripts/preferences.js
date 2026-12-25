@@ -17,7 +17,7 @@
     const status = node("status");
     const syncState = node("sync-state");
     const dataState = node("data-state");
-    const controls = ["notes", "tags", "reset", "backup", "restore", "main", "companion", "retry"];
+    const controls = ["notes", "tags", "reset", "backup", "restore", "main", "companion", "retry", "windowed"];
     const localize = (element, key, tone) => {
       element.dataset.tone = tone;
       const id = "taskflow-" + key;
@@ -49,6 +49,7 @@
       input("reset").disabled = busy || failed || !notes && !tags;
       input("notes").checked = notes;
       input("tags").checked = tags;
+      input("windowed").checked = !!settings.windowed;
       syncState.hidden = failed;
       if (!failed) {
         const badge = notes && tags ? "sync-both" : notes ? "sync-notes" : tags ? "sync-tags" : "sync-off";
@@ -61,7 +62,7 @@
       settings = app.snapshot().settings;
       const unsubscribe = app.subscribe((next) => {
         if (signal.aborted) return;
-        if (settings.notes === next.settings.notes && settings.tags === next.settings.tags) return;
+        if (settings.notes === next.settings.notes && settings.tags === next.settings.tags && settings.windowed === next.settings.windowed) return;
         settings = next.settings;
         updateDependencies();
       });
@@ -69,7 +70,7 @@
       subscribed = true;
     }
     function bind(key, action, pending, success, error) {
-      const event = key === "notes" || key === "tags" ? "change" : "click";
+      const event = key === "notes" || key === "tags" || key === "windowed" ? "change" : "click";
       input(key).addEventListener(event, async () => {
         if (busy || input(key).disabled) return;
         busy = true;
@@ -121,6 +122,7 @@
         tags: input("tags").checked
       }), "saving", "saved", "save-failed");
     }
+    bind("windowed", () => app.dispatch({ type: "layout", windowed: input("windowed").checked }), "saving", "layout-saved", "save-failed");
     bind("reset", () => app.dispatch({ type: "settings", notes: false, tags: false }), "saving", "reset-done", "save-failed");
     bind("backup", () => app.backup(), "backing", "backed", "backup-failed");
     bind("restore", () => app.restore(), "recovering", "recovered", "restore-failed");

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.0.4 - 2026-12-25
+
+- Make running timers prominent with a large, high-contrast clock and a distinct paused state.
+- Keep the local SQLite workspace and versioned JSON backups. Document the storage format and validate record fields against the published JSON Schema.
+- Save a small local focus checkpoint every 15 seconds while timing. Recover only the interval confirmed for this database and session.
+
+## 0.0.3 - 2026-12-25
+
+- Start free focus from Today or the companion without creating a task. Pause, resume or end a session and review the recorded time.
+
+## 0.0.2 - 2026-12-25
+
+- Move the blue check mark to the leading toolbar group and size the artwork for small controls.
+- Create independent to-dos in the item pane, Today or All tasks. Schedule, filter and focus on them without entering reading stages.
+- Switch between a native tab and a separate workspace window. Remember the choice and keep the companion independent.
+- Restore the reading section label even when localization loads late. Show the task title even when it matches the paper title.
+
 ## 0.0.1 - 2026-12-25
 
 The research workspace starts a new numbering series. Install manually if you already have a higher version. TaskFlow preserves legacy files and starts a separate SQLite workspace without importing 17.x data or preferences.

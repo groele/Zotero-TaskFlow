@@ -1,6 +1,6 @@
-import type { WorkbenchAPI, State, Task, Paper, Command, Stage } from '../research/contract'
+import type { WorkbenchAPI, State, Task, Paper, Command, Stage, Navigation } from '../research/contract'
 
-export type Page = 'today'|'pool'|'tasks'|'projects'|'calendar'|'board'|'matrix'|'review'|'project'
+export type Page = Navigation['page']
 export const stages:Stage[] = ['todo','skim','deep','done']
 export function day(d=new Date()) {
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
@@ -13,6 +13,7 @@ export function dueNow(t:Task,today:string) {return t.stage!=='done' && !!t.due 
 export function onToday(t:Task,today:string) {return t.stage!=='done' && (!!t.planned && t.planned<=today || dueNow(t,today))}
 const icons={
  brand:'M3 6.5 12 3l9 3.5-9 3.6zM3 11l9 3.6 9-3.6M3 15.5l9 3.6 9-3.6',
+ stop:'M6 6h12v12H6z',
  time:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
  chevron:'M6 9l6 6 6-6',
  today:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M9 12l2 2 4-4',
@@ -23,6 +24,8 @@ const icons={
  calendar:'M4 6h16v14H4zM4 10h16M8 4v4m8-4v4',
  matrix:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
  review:'M4 3v17h17M8 16V9m5 7V5m5 11v-5',
+ popout:'M10 5H4v15h15v-6M14 3h7v7M21 3 11 13',
+ dock:'M3 5h18v15H3zM3 10h18M8 5v5M14 5v5',
  companion:'M3 4h18v16H3zM13 10h8v10h-8z',
  plus:'M12 5v14M5 12h14', play:'M7 4v16l12-8Z', pause:'M8 5v14m8-14v14',
  book:'M3 5q5-2 9 1 4-3 9-1v14q-4-2-9 1-4-3-9-1zM12 6v14',
@@ -39,12 +42,13 @@ export class UI {
  page:Page='today'
  project=''
  poolProject=''
- filter:'all'|'fresh'|'initial'|'ignored'='all'
+ filter:Navigation['filter']='all'
  query=''
  month=new Date()
+ reviewDays:7|30=7
  limit=60
  today=day()
- taskFilter:'all'|'unscheduled'|'important'|'due'|'done'='all'
+ taskFilter:Navigation['taskFilter']='all'
  planning=false
  scheduling=false
  planDate=''
@@ -95,7 +99,7 @@ export class UI {
  }
  projectName=(id:string)=>this.projectNames.get(id)||this.tr('未分组','Unassigned')
  time=(ms:number)=>ms<60000?Math.floor(ms/1000)+this.tr(' 秒',' s'):Math.floor(ms/60000)+this.tr(' 分钟',' min')
- title=(t:Task)=>[t.title,this.projectName(t.projectId),t.paperId&&this.papers.get(t.paperId)?.author].join(' ')
+ title=(t:Task)=>[t.title,t.kind==='todo'?this.tr('日常待办','To-do'):this.projectName(t.projectId),t.paperId&&this.papers.get(t.paperId)?.author].join(' ')
  matches=(value:string)=>value.toLowerCase().includes(this.query.trim().toLowerCase())
  el=<K extends keyof HTMLElementTagNameMap>(tag:K,cls='',...parts:Child[])=>{
   const e=this.doc.createElement(tag)

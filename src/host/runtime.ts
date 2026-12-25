@@ -1,12 +1,19 @@
 import type { Store, WorkbenchAPI } from '../research/contract'
 import { connect } from '../library/connect'
 import { openStore, restoreStore } from '../research/store'
+import { WorkspaceWindows } from './workspace-windows'
 import { registerSection } from './section'
 
 declare const Zotero:any, ChromeUtils:any, IOUtils:any, PathUtils:any, Services:any, version:string
 const base='chrome://taskflow/content/'
 const icon=base+'icons/taskflow.svg'
-const env={ChromeUtils, IOUtils, PathUtils, dir:Zotero.DataDirectory.dir}
+const env={ChromeUtils, IOUtils, PathUtils, dir:Zotero.DataDirectory.dir,
+ schedule(callback:()=>void,delay:number){
+   const timer=setTimeout(callback,delay)
+   return ()=>clearTimeout(timer)
+ },
+ reportCacheError:(error:unknown)=>Zotero.logError(error)
+}
 const cn=String(Zotero.locale || Zotero.getMainWindow()?.navigator.language).startsWith('zh')
 const tr=(zh:string,en:string)=>cn?zh:en
 const log=(err:unknown)=>Zotero.logError(err)
@@ -14,7 +21,11 @@ type Mode='main'|'companion'
 type Database=Store & {backup():Promise<void>}
 
 function launch(){
- const windows=new Map<Mode,Window>()
+ const workspace=new WorkspaceWindows(base,owner=>Services.ww.openWindow(owner,base+'index.html?mode=window',
+   '_blank','chrome,dialog=no,all,resizable=yes,minimizable=yes,width=720,height=680',{Zotero}),
+   windowed=>app.dispatch({type:'layout',windowed}),log)
+ let windowed=false
+ let companion:Window|undefined
  const controls=new Map<any,()=>void>()
  const cleaners:(()=>void)[]=[]
  let stopped=false, store:Database|undefined, failed=false
@@ -33,7 +44,7 @@ function launch(){
    if(!store || stopped) throw new Error('TaskFlow unavailable')
    return store
  }
- function openWindow(mode:Mode='main'){
+ function openWindow(mode:Mode='main',owner=Zotero.getMainWindow()){
    if(stopped)return
    if(!store){
      Services.prompt.alert(null,'Zotero TaskFlow',failed?
@@ -41,14 +52,19 @@ function launch(){
        tr('正在加载工作台，请稍候。','Workspace is loading.'))
      return
    }
-   const previous=windows.get(mode)
-   if(previous && !previous.closed){previous.focus();return}
-   const size=mode==='main'?'width=1190,height=800,centerscreen':'width=420,height=675'
-   const win=Services.ww.openWindow(Zotero.getMainWindow(),base+'index.html?mode='+mode,
-      'TaskFlow_'+mode,'chrome,dialog=no,all,resizable=yes,minimizable=yes,'+size,{Zotero})
-   windows.set(mode,win)
+   if(mode==='main'){
+     try{workspace.open(owner,windowed)}catch(error){
+       log(error)
+       Services.prompt.alert(null,'Zotero TaskFlow',tr('无法打开工作台，请重新打开 Zotero 主窗口。','Cannot open the workspace. Reopen the Zotero main window.'))
+     }
+     return
+   }
+   if(companion&&!companion.closed){companion.focus();return}
+   const win=Services.ww.openWindow(owner,base+'index.html?mode=companion',
+      'TaskFlow_companion','chrome,dialog=no,all,resizable=yes,minimizable=yes,width=420,height=675',{Zotero})
+   companion=win
    win.addEventListener('load',()=>{
-     win.addEventListener('unload',()=>{if(windows.get(mode)===win)windows.delete(mode)},{once:true})
+     win.addEventListener('unload',()=>{if(companion===win)companion=undefined},{once:true})
    },{once:true})
    win.focus()
  }
@@ -57,8 +73,14 @@ function launch(){
     restore:()=>Promise<void>; unavailable:()=>boolean; attach:(w:any)=>void; detach:(w:any)=>void
  }={
    version,openWindow,
+   switchWorkspace:(source,navigation)=>workspace.move(source,navigation),
+   navigation:view=>workspace.navigation(view),
+   workspaceReady:view=>{void workspace.ready(view)},
    snapshot:()=>db().snapshot(),subscribe:listener=>db().subscribe(listener),
-   dispatch:cmd=>db().dispatch(cmd),
+   async dispatch(cmd){
+     await db().dispatch(cmd)
+     if(cmd.type==='layout')windowed=cmd.windowed
+   },
    onLibraryError(fn){warnings.add(fn);fn(issue);return ()=>{warnings.delete(fn)}},
    async refresh(){
      if(!library)throw Error(tr('文献服务暂不可用，请重新启动 Zotero。','Restart Zotero to reconnect the library.'))
@@ -78,40 +100,50 @@ function launch(){
      return ending??=shutdown()
    }
  }
- function detach(win:any){controls.get(win)?.();controls.delete(win)}
+ function detach(win:any){workspace.detach(win);controls.get(win)?.();controls.delete(win)}
  function attach(win:any){
     if(!win||win.closed||stopped||controls.has(win))return
     const doc=win.document
     win.MozXULElement?.insertFTLIfNeeded?.('taskflow.ftl')
     const controller=new win.AbortController()
     const signal=controller.signal
-    let handle:number|undefined,button:any
-    const inject=(attempt:number)=>{
+    let observer:MutationObserver|undefined,button:any
+    const inject=()=>{
       const toolbar=doc.getElementById('zotero-items-toolbar')||doc.getElementById('zotero-tb')
-      if(!toolbar){
-        if(attempt<25)handle=win.setTimeout(()=>inject(attempt+1),200)
-        return
-      }
+      if(!toolbar||signal.aborted||button)return
+      observer?.disconnect()
       button=doc.createXULElement('toolbarbutton')
       button.id='taskflow-toolbar-button'
       button.setAttribute('image',icon)
       button.setAttribute('class','zotero-tb-button toolbarbutton-1 chromeclass-toolbar-additional')
       button.setAttribute('label','Zotero TaskFlow')
-      button.setAttribute('tooltiptext',tr('打开今日工作','Open My Day')+' (Ctrl+Alt+T)')
-      button.addEventListener('command',()=>openWindow(),{signal})
-      toolbar.appendChild(button)
+      button.setAttribute('tooltiptext',tr('打开工作台','Open workspace')+' (Ctrl+Alt+T)')
+      button.addEventListener('command',()=>openWindow('main',win),{signal})
+      const boundary=Array.from<Element>(toolbar.children).find(node=>
+        node.localName==='toolbarspring'||(node.localName==='spacer'&&Number(node.getAttribute('flex'))>0)||
+        node.matches('#zotero-tb-search-spinner,#zotero-tb-search,#zotero-tb-search-textbox,quick-search-textbox,.zotero-search-box'))
+      toolbar.insertBefore(button,boundary??null)
+      // XUL may use the intrinsic asset size inside the host toolbar.
+      const glyph=button.querySelector('.toolbarbutton-icon, image, img')
+      if(glyph)Object.assign(glyph.style,{width:'20px',height:'20px',maxWidth:'20px',maxHeight:'20px'})
     }
-    controls.set(win,()=>{controller.abort();win.clearTimeout(handle);button?.remove()})
+    controls.set(win,()=>{controller.abort();observer?.disconnect();button?.remove()})
     win.addEventListener('unload',()=>detach(win),{once:true,signal})
     win.addEventListener('keydown',(e:KeyboardEvent)=>{
-      if(e.ctrlKey&&e.altKey&&!e.shiftKey&&e.code==='KeyT'&&!e.repeat){e.preventDefault();openWindow()}
+      if(e.ctrlKey&&e.altKey&&!e.shiftKey&&e.code==='KeyT'&&!e.repeat){e.preventDefault();openWindow('main',win)}
     },{signal})
-    inject(0)
+    inject()
+    // When Zotero restores a reader first, the library may not mount until much later.
+    if(!button){
+      observer=new win.MutationObserver(inject) as MutationObserver
+      observer.observe(doc.documentElement,{childList:true,subtree:true})
+    }
  }
  async function startData(){
     const opened=await openStore(env)
     if(stopped){await opened.close();return}
     store=opened
+    windowed=!!opened.snapshot().settings.windowed
     try{
       library=connect(Zotero,opened,libraryError)
       try{cleaners.push(registerSection(Zotero,app,icon))}catch(e){log(e)}
@@ -138,8 +170,9 @@ function launch(){
  async function shutdown(){
     stopped=true
     await app.ready?.catch(log)
-    for(const win of windows.values())if(!win.closed)win.close()
-    windows.clear()
+    workspace.closeAll()
+    if(companion&&!companion.closed)companion.close()
+    companion=undefined
     for(const win of controls.keys())detach(win)
     for(const clean of cleaners.splice(0))try{clean()}catch(e){log(e)}
     warnings.clear()

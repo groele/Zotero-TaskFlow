@@ -173,7 +173,7 @@ test('§4.1 isolated settings have controls and opt-in defaults',()=>{
   assert.doesNotMatch(read('prefs.js'),/pref\s*\(/)
   const model=read('src/research/domain.ts')
   assert.match(model,/notes:\s*false,\s*tags:\s*false/)
-  for (const key of ['notes','tags','reset','backup','restore','main','companion']){
+  for (const key of ['notes','tags','reset','backup','restore','main','companion','windowed']){
     assert.ok(read('chrome/content/preferences.xhtml').includes('id="tf-'+key+'"'))
     assert.ok(read('src/host/settings.ts').includes("'"+key+"'"))
   }

@@ -33,6 +33,7 @@ export function assertState(s: State) {
   check(s && Number.isSafeInteger(s.revision) && s.revision >= 0 && s.revision < Number.MAX_SAFE_INTEGER)
   check([s.projects, s.tasks, s.results, s.papers, s.candidates, s.sessions].every(Array.isArray))
   check(typeof s.settings.notes === 'boolean' && typeof s.settings.tags === 'boolean')
+  check(s.settings.windowed === undefined || typeof s.settings.windowed === 'boolean')
   const projectIds = keys(s.projects)
   const paperIds = keys(s.papers)
   keys(s.results)
@@ -64,9 +65,12 @@ export function assertState(s: State) {
     check(projectIds.has(c.projectId) && typeof c.fresh === 'boolean' && typeof c.ignored === 'boolean')
     reserve(c.projectId, c.paperId)
   }
-  const elapsed = new Map<string, number>()
+  const elapsed = new Map<string | null, number>()
+  let end = 0
   for (const session of s.sessions) {
-    check(tasks.has(session.taskId) && validTime(session.start) && validTime(session.end) && session.end > session.start)
+    check(session.start >= end, '专注记录时间重叠')
+    end = session.end
+    check((session.taskId === null || tasks.has(session.taskId)) && validTime(session.start) && validTime(session.end) && session.end > session.start)
     elapsed.set(session.taskId, (elapsed.get(session.taskId) ?? 0) + session.end - session.start)
   }
   for (const task of s.tasks) {
@@ -79,15 +83,32 @@ export function assertState(s: State) {
     check(task.profile === undefined || ['general', 'theory', 'experiment', 'review', 'algorithm'].includes(task.profile))
     check(task.stage === 'done' ? validTime(task.completedAt!) : task.completedAt === undefined)
     check(validTime(task.createdAt) && typeof task.important === 'boolean' && Array.isArray(task.steps))
+    check(task.kind === undefined || (task.kind === 'todo' && task.projectId === '' && task.paperId === undefined &&
+      task.profile === undefined && !task.steps.length && (task.stage === 'todo' || task.stage === 'done')))
     check(validTime(task.elapsed) && task.elapsed === (elapsed.get(task.id) ?? 0), '任务时长与专注记录不一致')
     for (const step of task.steps) {
       assertText(step.title)
       check(typeof step.done === 'boolean')
     }
   }
+  if (s.freeElapsed !== undefined) {
+    check(validTime(s.freeElapsed) && s.freeElapsed <= (elapsed.get(null) ?? 0))
+    let subtotal = 0
+    for (let i = s.sessions.length-1; i >= 0 && subtotal < s.freeElapsed; i--) {
+      const entry = s.sessions[i]
+      if (entry.taskId === null) subtotal += entry.end-entry.start
+    }
+    check(subtotal === s.freeElapsed, '自由专注时长与记录不一致')
+  }
   if (s.focus !== null) {
-    const active = tasks.get(s.focus.taskId)
-    check(active && ['skim', 'deep'].includes(active.stage) && validTime(s.focus.since))
+    check(validTime(s.focus.since) && s.focus.since >= end)
+    const revision = s.focus.startedRevision
+    if (revision !== undefined) check(Number.isSafeInteger(revision) && revision > 0 && revision <= s.revision)
+    if (s.focus.taskId === null) check(s.freeElapsed !== undefined)
+    else {
+      const active = tasks.get(s.focus.taskId)
+      check(active && (active.kind === 'todo' ? active.stage === 'todo' : ['skim', 'deep'].includes(active.stage)))
+    }
   }
   for (const r of s.results) {
     assertText(r.title)

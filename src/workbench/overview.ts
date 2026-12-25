@@ -20,7 +20,7 @@ export function daySummary(ui:UI){
  time.dataset.since=active?String(Math.max(active.since,start)):''
  updateTotal(time,ui)
  return el('div','day-summary',
-   el('span','day-done',ring,tr('已完成','Done'),el('strong','',done+' / '+size)),
+   !!state.tasks.length&&el('span','day-done',ring,tr('已完成','Done'),el('strong','',done+' / '+size)),
    el('span','day-time',ui.icon('time'),tr('今日专注','Focus today'),time))
 }
 

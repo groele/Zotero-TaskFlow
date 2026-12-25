@@ -54,6 +54,7 @@
   }
   var icons = {
     brand: "M3 6.5 12 3l9 3.5-9 3.6zM3 11l9 3.6 9-3.6M3 15.5l9 3.6 9-3.6",
+    stop: "M6 6h12v12H6z",
     time: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2",
     chevron: "M6 9l6 6 6-6",
     today: "M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M9 12l2 2 4-4",
@@ -64,6 +65,8 @@
     calendar: "M4 6h16v14H4zM4 10h16M8 4v4m8-4v4",
     matrix: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
     review: "M4 3v17h17M8 16V9m5 7V5m5 11v-5",
+    popout: "M10 5H4v15h15v-6M14 3h7v7M21 3 11 13",
+    dock: "M3 5h18v15H3zM3 10h18M8 5v5M14 5v5",
     companion: "M3 4h18v16H3zM13 10h8v10h-8z",
     plus: "M12 5v14M5 12h14",
     play: "M7 4v16l12-8Z",
@@ -107,6 +110,7 @@
     filter = "all";
     query = "";
     month = /* @__PURE__ */ new Date();
+    reviewDays = 7;
     limit = 60;
     today = day();
     taskFilter = "all";
@@ -159,7 +163,7 @@
     }
     projectName = (id) => this.projectNames.get(id) || this.tr("未分组", "Unassigned");
     time = (ms) => ms < 6e4 ? Math.floor(ms / 1e3) + this.tr(" 秒", " s") : Math.floor(ms / 6e4) + this.tr(" 分钟", " min");
-    title = (t) => [t.title, this.projectName(t.projectId), t.paperId && this.papers.get(t.paperId)?.author].join(" ");
+    title = (t) => [t.title, t.kind === "todo" ? this.tr("日常待办", "To-do") : this.projectName(t.projectId), t.paperId && this.papers.get(t.paperId)?.author].join(" ");
     matches = (value) => value.toLowerCase().includes(this.query.trim().toLowerCase());
     el = (tag, cls = "", ...parts) => {
       const e = this.doc.createElement(tag);
@@ -276,7 +280,7 @@
     return el(
       "div",
       "day-summary",
-      el("span", "day-done", ring, tr("已完成", "Done"), el("strong", "", done + " / " + size)),
+      !!state.tasks.length && el("span", "day-done", ring, tr("已完成", "Done"), el("strong", "", done + " / " + size)),
       el("span", "day-time", ui.icon("time"), tr("今日专注", "Focus today"), time)
     );
   }
@@ -319,6 +323,49 @@
     return box;
   }
 
+  // src/workbench/free-focus.ts
+  function freeFocus(ui) {
+    const { el, tr, state } = ui;
+    const running = state.focus?.taskId === null;
+    const started = state.freeElapsed !== void 0;
+    const row = el("div", "free-focus" + (started ? " stopwatch" + (running ? " running" : " paused") : ""));
+    const actions = el("div", "clock-actions");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", tr("自由专注", "Free focus"));
+    const action = (text, icon, command, style) => {
+      const button = ui.button(text, async () => {
+        if (!row.isConnected || row.hasAttribute("aria-busy")) return;
+        row.setAttribute("aria-busy", "true");
+        try {
+          await ui.dispatch(command);
+        } finally {
+          row.removeAttribute("aria-busy");
+        }
+      }, icon, style);
+      actions.append(button);
+      return button;
+    };
+    if (started) {
+      const value = state.freeElapsed + (running ? Math.max(0, Date.now() - state.focus.since) : 0);
+      const timer2 = el("time", "free-clock", clock(value));
+      timer2.setAttribute("role", "timer");
+      timer2.setAttribute("aria-label", tr("本次自由专注", "Current free focus session"));
+      if (running) timer2.dataset.timer = "free";
+      const status = el("strong", "signal", running ? tr("自由专注中", "Free focus in progress") : tr("专注已暂停", "Focus paused"));
+      status.setAttribute("role", "status");
+      row.append(contours(ui), status, timer2);
+    }
+    if (running) action(tr("暂停", "Pause"), "pause", { type: "stop", id: null }, "focus-action");
+    else {
+      const label = started ? tr("继续专注", "Resume focus") : tr("开始专注", "Start focus");
+      const start = action(label, "play", { type: "start", id: null }, "focus-action");
+      start.title = tr("直接计时，无需关联文献或任务", "Start a timer without a paper or task");
+    }
+    if (started) action(tr("结束", "End"), "stop", { type: "endFree" }, "end-focus");
+    row.append(actions);
+    return row;
+  }
+
   // src/workbench/planning.ts
   var selectionUpdates = /* @__PURE__ */ new WeakMap();
   function selectTask(ui, task) {
@@ -338,6 +385,7 @@
     const open = tasks.filter((t) => t.stage !== "done");
     const subsets = {
       all: tasks,
+      daily: tasks.filter((t) => t.kind === "todo"),
       unscheduled: open.filter((t) => !t.planned),
       important: open.filter((t) => t.important),
       due: open.filter((t) => dueNow(t, ui.today)),
@@ -345,6 +393,7 @@
     };
     const labels = {
       all: tr("全部", "All"),
+      daily: tr("日常待办", "To-dos"),
       unscheduled: tr("未排期", "Unscheduled"),
       important: tr("重要", "Important"),
       due: tr("到期", "Due"),
@@ -353,6 +402,7 @@
     const tabs = el("div", "task-tabs");
     const strip = el("div", "filter-strip", tabs);
     for (const key of Object.keys(labels)) {
+      if (key === "daily" && ui.page === "project") continue;
       const tab = button(labels[key], () => {
         if (ui.taskFilter === key) return;
         ui.taskFilter = key;
@@ -600,6 +650,20 @@
     );
     name.focus();
   }
+  function todoEditor(ui) {
+    const { tr, input, el } = ui;
+    const name = input("text", "", tr("待办事项", "To-do"));
+    name.required = true;
+    name.placeholder = tr("记下要做的事…", "What needs doing?");
+    const planned = input("date", ui.today, tr("计划日期", "Plan date"));
+    const body = editor(ui, tr("新建待办", "New to-do"), async () => {
+      if (!name.value.trim()) throw new Error(tr("请输入待办事项", "Enter a to-do"));
+      await ui.dispatch({ type: "todo", title: name.value.trim(), planned: planned.value });
+      if (!ui.compact) ui.go(planned.value && planned.value <= ui.today ? "today" : "tasks");
+    });
+    body.append(el("label", "field", tr("待办事项", "To-do"), name), el("label", "field", tr("计划日期", "Plan date"), planned));
+    name.focus();
+  }
   function taskEditor(ui, t, plannedDate = "") {
     const { tr, el, input, select, button, labels } = ui;
     const name = input("text", t?.title || "", tr("任务名称", "Task name"));
@@ -641,7 +705,7 @@
     stage.onchange = profileBlock;
     profile.onchange = profileBlock;
     profileBlock();
-    const body = editor(ui, t ? tr("任务详情", "Task details") : tr("新建任务", "New task"), async () => {
+    const body = editor(ui, t?.kind === "todo" ? tr("待办详情", "To-do details") : t ? tr("任务详情", "Task details") : tr("新建任务", "New task"), async () => {
       if (!name.value.trim()) throw new Error(tr("请输入任务名称", "Enter a title"));
       const values = {
         title: name.value.trim(),
@@ -665,12 +729,13 @@
         await ui.dispatch({ type: "edit", id: t.id, changes });
       }
     });
+    body.append(el("label", "field", tr("任务名称", "Task name"), name));
+    if (t?.kind !== "todo") body.append(el("label", "field", tr("项目", "Project"), project));
     body.append(
-      el("label", "field", tr("任务名称", "Task name"), name),
-      el("label", "field", tr("项目", "Project"), project),
       el("div", "pair", el("label", "field", tr("计划日期", "Plan date"), planned), el("label", "field", tr("截止日期", "Deadline"), due))
     );
-    body.append(el("label", "check", important, tr("重要任务", "Important")), el("label", "field", tr("研读阶段", "Stage"), stage), fields);
+    body.append(el("label", "check", important, tr("重要任务", "Important")));
+    if (t?.kind !== "todo") body.append(el("label", "field", tr("研读阶段", "Stage"), stage), fields);
     if (t) {
       if (t.paperId) {
         const paper = ui.papers.get(t.paperId);
@@ -776,13 +841,18 @@
     const done = t.stage === "done", active = ui.state.focus?.taskId === t.id;
     const toggle = button(
       done ? tr("重新打开任务", "Reopen task") : tr("完成任务", "Complete"),
-      () => dispatch({ type: "edit", id: t.id, changes: { stage: done ? t.steps.length ? "deep" : "skim" : "done" } }),
+      () => dispatch({ type: "edit", id: t.id, changes: { stage: done ? t.kind === "todo" ? "todo" : t.steps.length ? "deep" : "skim" : "done" } }),
       done ? "done" : void 0,
       "circle",
       true
     );
     const name = button(t.title, () => taskEditor(ui, t), t.important ? "flag" : void 0, "title");
-    const meta = el("div", "meta", el("span", "", ui.projectName(t.projectId)), el("span", "stage " + t.stage, ui.labels[t.stage]));
+    const meta = el(
+      "div",
+      "meta",
+      t.kind === "todo" ? tr("日常待办", "To-do") : ui.projectName(t.projectId),
+      (t.kind !== "todo" || done) && el("span", "stage " + t.stage, ui.labels[t.stage])
+    );
     if (t.paperId && ui.papers.get(t.paperId)?.missing) meta.append(el("span", "warning", tr("关联失效", "Unavailable")));
     if (t.planned && !done) meta.append(el("span", "", t.planned < today ? tr("延续自 ", "Carried from ") + t.planned : t.planned === today ? tr("今天", "Today") : tr("计划 ", "Plan ") + t.planned));
     if (t.due && !done) meta.append(el("span", t.due < today ? "warning" : "", t.due < today ? tr("已逾期 ", "Overdue ") + t.due : t.due === today ? tr("今天截止", "Due today") : tr("截止 ", "Due ") + t.due));
@@ -812,8 +882,8 @@
         el(
           "div",
           "meta",
-          ui.projectName(t.projectId),
-          el("span", "stage", ui.labels[t.stage]),
+          t.kind === "todo" ? tr("日常待办", "To-do") : ui.projectName(t.projectId),
+          t.kind !== "todo" && el("span", "stage", ui.labels[t.stage]),
           !!t.planned && t.planned < ui.today && el("span", "", tr("延续自 ", "Carried from ") + t.planned),
           !!t.due && el("span", t.due < ui.today ? "warning" : "", t.due < ui.today ? tr("已逾期 ", "Overdue ") + t.due : tr("截止 ", "Due ") + t.due)
         )
@@ -823,7 +893,7 @@
       ui.compact && el(
         "div",
         "toolbar",
-        t.stage !== "deep" && button(tr("进入精读", "Deep reading"), () => dispatch({ type: "edit", id: t.id, changes: { stage: "deep" } }), "book"),
+        t.kind !== "todo" && t.stage !== "deep" && button(tr("进入精读", "Deep reading"), () => dispatch({ type: "edit", id: t.id, changes: { stage: "deep" } }), "book"),
         button(tr("完成任务", "Complete"), () => dispatch({ type: "edit", id: t.id, changes: { stage: "done" } }), "done")
       )
     );
@@ -853,7 +923,9 @@
     const home = ui.page === "today", active = ui.state.focus?.taskId;
     const block = el("div", "stack");
     if (!home) all = planningBar(ui, all, block);
-    const activeTask = ui.planning ? void 0 : all.find((t) => t.id === active);
+    const free = home && active == null && ui.state.freeElapsed !== void 0;
+    if (free) block.append(freeFocus(ui));
+    const activeTask = ui.planning ? void 0 : home && active ? ui.taskMap.get(active) : all.find((t) => t.id === active);
     if (activeTask) block.append(focusBanner(ui, activeTask));
     const available = activeTask ? all.filter((t) => t.id !== active) : all;
     if (home) {
@@ -864,7 +936,7 @@
       const suggested = available.filter((t) => !onToday(t, today) && t.stage !== "done" && !t.planned);
       if (overdue.length) block.append(group(ui, tr("已逾期", "Overdue"), overdue));
       if (next.length) block.append(group(ui, tr("今日计划", "Today’s plan"), next));
-      if (!ui.state.projects.length && !ui.state.tasks.length && !ui.query) {
+      if (!free && !ui.state.projects.length && !ui.state.tasks.length && !ui.query) {
         const entry = el(
           "section",
           "welcome",
@@ -880,7 +952,7 @@
           )
         );
         block.append(entry);
-      } else if (!todayTasks.length && !activeTask) block.append(placeholder(
+      } else if (!free && !todayTasks.length && !activeTask) block.append(placeholder(
         ui,
         ui.query ? tr("没有匹配的任务", "No matching tasks") : tr("今天暂无待办，可安排下一篇文献。", "Your schedule is clear. Choose your next read."),
         ui.button(tr("安排任务", "Plan task"), () => taskEditor(ui, void 0, today), "plus", "primary"),
@@ -910,7 +982,7 @@
     const names = board ? stages.map((s) => ui.labels[s]) : [tr("重要且紧急", "Do first"), tr("重要不紧急", "Schedule"), tr("紧急不重要", "Delegate"), tr("不紧急不重要", "Later")];
     const groups = names.map(() => []);
     for (const t of all) {
-      if (!board && t.stage === "done") continue;
+      if (board ? t.kind === "todo" : t.stage === "done") continue;
       groups[board ? stages.indexOf(t.stage) : (t.important ? 0 : 2) + (dueNow(t, today) ? 0 : 1)].push(t);
     }
     groups.forEach((a, i) => {
@@ -977,7 +1049,6 @@
   }
 
   // src/workbench/review.ts
-  var periods = /* @__PURE__ */ new WeakMap();
   function reviewData(state, range, now) {
     const date = new Date(now);
     const bins = Array.from({ length: range }, (_, index) => {
@@ -996,7 +1067,7 @@
       const at = Math.max(from, start);
       if (end <= at) return;
       duration += end - at;
-      const project = projectIds.get(id) || "";
+      const project = id === null ? null : projectIds.get(id) || "";
       byProject.set(project, (byProject.get(project) || 0) + end - at);
       for (const bin of bins) {
         if (bin.start >= end) break;
@@ -1101,7 +1172,7 @@
     }
     const rows = el("div", "rv-projects");
     for (const [id, ms] of stats.projects) {
-      const name = ui.projectName(id);
+      const name = id === null ? tr("自由专注", "Free focus") : ui.projectName(id);
       const ratio = ms / stats.duration * 100;
       const percent = ratio < 1 ? "<1%" : ratio.toFixed(0) + "%";
       const title = id && ui.projectNames.has(id) ? ui.button(name, () => ui.go("project", id), void 0, "rv-name") : el("span", "rv-name", name);
@@ -1119,7 +1190,7 @@
   }
   function review(ui) {
     const { tr, el } = ui;
-    const range = periods.get(ui) ?? 7;
+    const range = ui.reviewDays;
     const stats = reviewData(ui.state, range, Date.now());
     const tabs = el("div", "rv-tabs");
     tabs.setAttribute("role", "group");
@@ -1127,7 +1198,7 @@
     for (const days of [7, 30]) {
       const button = ui.button(tr("近 " + days + " 天", days + " days"), () => {
         if (days === range) return;
-        periods.set(ui, days);
+        ui.reviewDays = days;
         ui.limit = 60;
         ui.render();
         ui.body.querySelector('.rv-tabs [aria-pressed="true"]')?.focus();
@@ -1480,7 +1551,7 @@
   }
   function companion(ui) {
     const { el, state, button, tr } = ui;
-    const task = state.focus && ui.taskMap.get(state.focus.taskId);
+    const task = state.focus?.taskId ? ui.taskMap.get(state.focus.taskId) : void 0;
     const main = el("main", "small", el(
       "header",
       "",
@@ -1508,8 +1579,9 @@
         main.append(el("label", "check step", check, title));
       });
     } else {
+      main.append(freeFocus(ui));
       const open = state.tasks.filter((t) => t.stage !== "done").sort((a, b) => Number(onToday(b, ui.today)) - Number(onToday(a, ui.today)));
-      main.append(open.length ? group(ui, tr("选择专注任务", "Choose a task"), open, true) : placeholder(ui, tr("没有待办任务", "No open tasks"), button(tr("新建任务", "New task"), () => taskEditor(ui, void 0, ui.today), "plus", "primary")));
+      if (open.length || state.freeElapsed === void 0) main.append(open.length ? group(ui, tr("选择专注任务", "Choose a task"), open, true) : placeholder(ui, tr("没有待办任务", "No open tasks"), button(tr("新建任务", "New task"), () => taskEditor(ui, void 0, ui.today), "plus", "primary")));
     }
     return main;
   }
@@ -1517,6 +1589,32 @@
     const { tr, el, button, page, labels } = ui;
     const toolbar = el("div", "toolbar");
     const main = el("main", "");
+    if (ui.api.switchWorkspace) {
+      const tab = ui.win.parent !== ui.win;
+      const move = button(tab ? tr("独立窗口", "Open in window") : tr("移回标签页", "Move to tab"), () => {
+        if (ui.scheduling || ui.modal.open) return;
+        const { page: page2, project, poolProject, query, month, limit, filter, taskFilter, selected, collapsed, expandedDays, planning, planDate, schedule } = ui;
+        ui.api.switchWorkspace?.(ui.win, {
+          page: page2,
+          project,
+          poolProject,
+          query,
+          month: +month,
+          limit,
+          filter,
+          taskFilter,
+          selected: [...selected],
+          collapsed: [...collapsed],
+          expandedDays: [...expandedDays],
+          scroll: main.scrollTop,
+          planning,
+          planDate,
+          schedule: [...schedule],
+          reviewDays: ui.reviewDays
+        });
+      }, tab ? "popout" : "dock", "view-switch");
+      toolbar.append(move);
+    }
     const search = ui.input("search", ui.query, tr("搜索", "Search"));
     search.placeholder = page === "pool" ? tr("搜索文献、作者、年份", "Title, author or year") : page === "projects" ? tr("搜索项目", "Find projects") : tr("搜索任务或项目", "Find tasks or projects");
     search.oninput = () => {
@@ -1543,6 +1641,7 @@
         button(labels.pool, () => ui.go("pool", p.id), "pool")
       );
     }
+    if (page === "today" || page === "tasks") toolbar.append(button(tr("新建待办", "New to-do"), () => todoEditor(ui), "plus"));
     if (page === "pool" || page === "projects") toolbar.append(refresh, button(tr("新建项目", "New project"), () => projectEditor(ui), "plus", "primary"));
     else toolbar.append(button(tr("新建任务", "New task"), () => taskEditor(ui, void 0, page === "today" ? ui.today : ""), "plus", "primary"));
     const toggle = button(tr("导航", "Navigation"), () => ui.root.classList.toggle("expanded"), "menu", "icon menu", true);
@@ -1550,7 +1649,17 @@
     const date = (/* @__PURE__ */ new Date()).toLocaleDateString(ui.zh ? "zh-CN" : "en", { month: "long", day: "numeric", weekday: "long" });
     const panel = el("div", "page");
     const head = el("div", "page-title", el("h1", "", labels[page]), page === "today" && el("small", "date-label", date));
-    if (page === "today" && ui.state.tasks.length) head.append(daySummary(ui));
+    if (page === "today") {
+      if (!ui.state.focus && ui.state.freeElapsed === void 0) head.append(freeFocus(ui));
+      if (ui.state.tasks.length || ui.state.sessions.length || ui.state.focus) head.append(daySummary(ui));
+    }
+    if (page !== "today" && ui.state.focus?.taskId === null) {
+      const live = button(tr("返回自由专注", "Return to free focus"), () => ui.go("today"), "time", "live-clock", true);
+      const value = el("time", "", clock((ui.state.freeElapsed ?? 0) + Math.max(0, Date.now() - ui.state.focus.since)));
+      value.dataset.timer = "free";
+      live.append(value);
+      head.append(live);
+    }
     if (page === "board") head.append(el("small", "hint", tr("拖动卡片切换研读阶段", "Drag a task to change its stage")));
     if (page === "calendar") head.append(el("small", "hint", tr("拖动调整计划日，截止日不变", "Drag to reschedule without moving deadlines")));
     main.append(top, head);
@@ -1617,7 +1726,8 @@
       if (total) updateTotal(total, ui);
       const focus = ui.state.focus;
       if (focus) for (const node of body.querySelectorAll("time[data-timer]")) {
-        node.textContent = clock((ui.taskMap.get(focus.taskId)?.elapsed || 0) + Math.max(0, Date.now() - focus.since));
+        const base = focus.taskId === null ? ui.state.freeElapsed : ui.taskMap.get(focus.taskId)?.elapsed;
+        node.textContent = clock((base ?? 0) + Math.max(0, Date.now() - focus.since));
       }
     }, 1e3);
     win2.addEventListener("unload", cleanup, { signal });
@@ -1635,17 +1745,31 @@
     body.addEventListener("click", (e) => {
       if (e.target instanceof win2.Element && e.target.closest("main") && !e.target.closest(".menu")) root2.classList.remove("expanded");
     }, { signal });
+    const saved = ui.compact ? void 0 : api.navigation?.(win2);
+    if (saved) {
+      const { month, scroll, selected, collapsed, expandedDays, schedule, ...fields } = saved;
+      Object.assign(ui, fields, {
+        month: new Date(month),
+        selected: new Set(selected),
+        collapsed: new Set(collapsed),
+        expandedDays: new Set(expandedDays),
+        schedule: new Map(schedule)
+      });
+    }
     ui.sync(ui.state);
     ui.render();
+    if (saved) body.querySelector("main").scrollTop = saved.scroll;
     return cleanup;
   }
 
   // src/host/view.ts
   var win = window;
-  var app = win.arguments?.[0]?.Zotero?.TaskFlow ?? win.opener?.Zotero?.TaskFlow;
+  var host = win.parent !== win ? win.parent : win.opener;
+  var app = win.arguments?.[0]?.Zotero?.TaskFlow ?? host?.Zotero?.TaskFlow;
   var root = document.getElementById("app");
   if (!app) throw new Error("TaskFlow host unavailable");
   var mode = new URLSearchParams(location.search).get("mode") === "companion" ? "companion" : "main";
   document.documentElement.lang = navigator.language;
   mount(root, app, mode);
+  if (mode === "main") app.workspaceReady?.(win);
 })();

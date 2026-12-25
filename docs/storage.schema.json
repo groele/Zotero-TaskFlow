@@ -1,0 +1,569 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Zotero TaskFlow local data",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/marker"
+    },
+    {
+      "$ref": "#/$defs/cache"
+    },
+    {
+      "$ref": "#/$defs/backup"
+    }
+  ],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "not": {
+        "pattern": "\\u0000"
+      }
+    },
+    "milliseconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8640000000000000
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740990
+    },
+    "date": {
+      "anyOf": [
+        {
+          "const": ""
+        },
+        {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+      ]
+    },
+    "marker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "file"
+      ],
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "file": {
+          "type": "string",
+          "pattern": "^workspace-[a-z0-9-]+\\.sqlite$"
+        }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "schema",
+        "database",
+        "startedRevision",
+        "taskId",
+        "since",
+        "through"
+      ],
+      "properties": {
+        "format": {
+          "const": "taskflow-focus-cache"
+        },
+        "schema": {
+          "const": 1
+        },
+        "database": {
+          "type": "string",
+          "pattern": "^workspace-[a-z0-9-]+\\.sqlite$"
+        },
+        "startedRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "taskId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "through": {
+          "$ref": "#/$defs/milliseconds"
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "notes",
+        "tags"
+      ],
+      "properties": {
+        "notes": {
+          "type": "boolean"
+        },
+        "tags": {
+          "type": "boolean"
+        },
+        "windowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "focus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "since"
+      ],
+      "properties": {
+        "taskId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "startedRevision": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "taskId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "end": {
+          "$ref": "#/$defs/milliseconds"
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "collections"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "collections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "uniqueItems": true
+        },
+        "pendingCollections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "paper": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "author",
+        "year"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "author": {
+          "type": "string"
+        },
+        "year": {
+          "type": "string"
+        },
+        "missing": {
+          "type": "boolean"
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "paperId",
+        "fresh",
+        "ignored"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/text"
+        },
+        "paperId": {
+          "$ref": "#/$defs/text"
+        },
+        "fresh": {
+          "type": "boolean"
+        },
+        "ignored": {
+          "type": "boolean"
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "done"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "done": {
+          "type": "boolean"
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "projectId",
+        "title",
+        "stage",
+        "planned",
+        "due",
+        "createdAt",
+        "elapsed",
+        "important",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "kind": {
+          "const": "todo"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "paperId": {
+          "$ref": "#/$defs/text"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "todo",
+            "skim",
+            "deep",
+            "done"
+          ]
+        },
+        "planned": {
+          "$ref": "#/$defs/date"
+        },
+        "due": {
+          "$ref": "#/$defs/date"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "elapsed": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "important": {
+          "type": "boolean"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "general",
+            "theory",
+            "experiment",
+            "review",
+            "algorithm"
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "done"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "completedAt"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "completedAt"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "stage": {
+                "type": "string",
+                "enum": [
+                  "todo",
+                  "done"
+                ]
+              },
+              "projectId": {
+                "const": ""
+              },
+              "steps": {
+                "maxItems": 0
+              },
+              "profile": false,
+              "paperId": false
+            }
+          }
+        }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "paperId",
+        "title",
+        "kind",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "paperId": {
+          "$ref": "#/$defs/text"
+        },
+        "taskId": {
+          "$ref": "#/$defs/text"
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "note",
+            "annotation"
+          ]
+        },
+        "createdAt": {
+          "$ref": "#/$defs/milliseconds"
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "focus",
+        "settings",
+        "counts"
+      ],
+      "properties": {
+        "focus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/focus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "freeElapsed": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "settings": {
+          "$ref": "#/$defs/settings"
+        },
+        "counts": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/revision"
+          }
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "projects",
+        "papers",
+        "candidates",
+        "tasks",
+        "results",
+        "focus",
+        "sessions",
+        "settings"
+      ],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/project"
+          }
+        },
+        "papers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paper"
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/candidate"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/task"
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/result"
+          }
+        },
+        "focus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/focus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/session"
+          }
+        },
+        "freeElapsed": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "settings": {
+          "$ref": "#/$defs/settings"
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "schema",
+        "savedAt",
+        "state"
+      ],
+      "properties": {
+        "format": {
+          "const": "taskflow-research"
+        },
+        "schema": {
+          "const": 1
+        },
+        "savedAt": {
+          "$ref": "#/$defs/milliseconds"
+        },
+        "state": {
+          "$ref": "#/$defs/state"
+        }
+      }
+    }
+  }
+}

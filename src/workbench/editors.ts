@@ -73,6 +73,21 @@ export function projectEditor(ui:UI,project?:Project){
  name.focus()
 }
 
+export function todoEditor(ui:UI){
+ const {tr,input,el}=ui
+ const name=input('text','',tr('待办事项','To-do'))
+ name.required=true
+ name.placeholder=tr('记下要做的事…','What needs doing?')
+ const planned=input('date',ui.today,tr('计划日期','Plan date'))
+ const body=editor(ui,tr('新建待办','New to-do'),async()=>{
+  if(!name.value.trim())throw new Error(tr('请输入待办事项','Enter a to-do'))
+  await ui.dispatch({type:'todo',title:name.value.trim(),planned:planned.value})
+  if(!ui.compact)ui.go(planned.value&&planned.value<=ui.today?'today':'tasks')
+ })
+ body.append(el('label','field',tr('待办事项','To-do'),name),el('label','field',tr('计划日期','Plan date'),planned))
+ name.focus()
+}
+
 export function taskEditor(ui:UI,t?:Task,plannedDate=''){
  const {tr,el,input,select,button,labels}=ui
  const name=input('text',t?.title||'',tr('任务名称','Task name'))
@@ -102,7 +117,7 @@ export function taskEditor(ui:UI,t?:Task,plannedDate=''){
   }
  }
  stage.onchange=profileBlock;profile.onchange=profileBlock;profileBlock()
- const body=editor(ui,t?tr('任务详情','Task details'):tr('新建任务','New task'),async()=>{
+ const body=editor(ui,t?.kind==='todo'?tr('待办详情','To-do details'):t?tr('任务详情','Task details'):tr('新建任务','New task'),async()=>{
   if(!name.value.trim())throw new Error(tr('请输入任务名称','Enter a title'))
   const values={title:name.value.trim(),planned:planned.value,due:due.value,important:important.checked,stage:stage.value as Stage,
    ...(stage.value==='deep'?{profile:profile.value as Profile}:{})}
@@ -118,9 +133,12 @@ export function taskEditor(ui:UI,t?:Task,plannedDate=''){
    await ui.dispatch({type:'edit',id:t.id,changes})
   }
  })
- body.append(el('label','field',tr('任务名称','Task name'),name),el('label','field',tr('项目','Project'),project),
+ body.append(el('label','field',tr('任务名称','Task name'),name))
+ if(t?.kind!=='todo')body.append(el('label','field',tr('项目','Project'),project))
+ body.append(
   el('div','pair',el('label','field',tr('计划日期','Plan date'),planned),el('label','field',tr('截止日期','Deadline'),due)))
- body.append(el('label','check',important,tr('重要任务','Important')),el('label','field',tr('研读阶段','Stage'),stage),fields)
+ body.append(el('label','check',important,tr('重要任务','Important')))
+ if(t?.kind!=='todo')body.append(el('label','field',tr('研读阶段','Stage'),stage),fields)
  if(t){
   if(t.paperId) {
    const paper=ui.papers.get(t.paperId)

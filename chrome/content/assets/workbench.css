@@ -316,3 +316,69 @@ html,body{margin:0;background:var(--bg);color:var(--ink)}
 .tf .top .search:focus-within{outline-offset:1px}
 .tf .rail .selected{font-weight:600}
 @media(max-width:600px){.tf .task-tabs button{padding:5px 7px;gap:3px}.tf .filter-strip{padding-bottom:4px}}
+
+.tf .top .view-switch{color:var(--muted);gap:6px;white-space:nowrap}
+.tf .top .view-switch:hover{color:var(--accent)}
+.tf .top .toolbar{flex-shrink:0}
+@media(max-width:680px){
+ .tf .top{flex-wrap:wrap;gap:8px}
+ .tf .top .search{flex:1}
+ .tf .top .toolbar{flex-wrap:wrap;max-width:100%}
+ .tf .top .toolbar button{padding-inline:7px}
+ .tf .top .search kbd{display:none}
+}
+
+/* Independent stopwatch and the active task share a high-contrast focus surface. */
+.tf .free-focus,.tf .clock-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.tf .page-title .free-focus,.tf .live-clock{margin-inline-start:auto}
+.tf .free-focus button{min-height:35px;white-space:nowrap;padding-inline:12px;font-weight:550}
+.tf .free-focus .focus-action,.tf .live-clock{background:var(--wash);color:var(--accent);font-weight:600}
+.tf .free-focus .focus-action:hover,.tf .live-clock:hover{background:color-mix(in srgb,var(--accent) 18%,var(--bg))}
+.tf .free-focus .end-focus{color:var(--muted);border-color:var(--line)}
+.tf .free-focus .end-focus:hover{background:var(--soft);color:var(--warm)}
+.tf .small .free-focus{margin:10px 0 18px}
+.tf .stopwatch{
+ position:relative;isolation:isolate;overflow:hidden;flex-direction:column;gap:14px;
+ padding:clamp(25px,4vw,40px) 14px;border:1px solid var(--line);border-radius:14px;
+ background:var(--rail);color:var(--muted)
+}
+.tf :is(.stopwatch.running,.focus){
+ color:#fff;border-color:transparent;background:
+ radial-gradient(ellipse at 85% 105%,#167eac99,transparent 62%),
+ linear-gradient(116deg,#183979,#274db2 52%,#353e9c)
+}
+.tf .stopwatch .contours{width:108%;height:75%;mask-image:linear-gradient(to bottom,transparent,#000);opacity:.21}
+.tf :is(.stopwatch.running,.focus) .contours{stroke:#b0dfff}
+.tf .stopwatch .signal{margin:0;font-size:15px;font-weight:550;color:inherit;letter-spacing:.055em;gap:11px}
+.tf .stopwatch.paused .signal:before{background:var(--muted);box-shadow:none}
+.tf :is(.stopwatch.running,.focus) .signal{color:#eff6ff}
+.tf :is(.stopwatch.running,.focus) .signal:before{background:#6df4ce;box-shadow:0 0 0 4px #6df4ce2c}
+@media(prefers-reduced-motion:no-preference){
+ .tf :is(.stopwatch.running,.focus) .signal:before{animation:tf-beacon 2.4s ease-in-out infinite}
+}
+@keyframes tf-beacon{50%{box-shadow:0 0 0 7px #6df4ce0e}}
+.tf .stopwatch .free-clock,.tf .focus .timer{
+ font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ line-height:1.1;letter-spacing:.025em;font-weight:600;color:inherit;white-space:nowrap
+}
+.tf .stopwatch .free-clock{font-size:clamp(36px,9vw,68px)}
+.tf .stopwatch .clock-actions{margin-top:6px;gap:12px}
+.tf .stopwatch button{min-height:38px;min-width:104px;border-radius:8px;gap:8px}
+.tf .stopwatch .focus-action,.tf .focus button.primary{background:white;color:#20489f}
+.tf .stopwatch.paused .focus-action{background:var(--accent);color:var(--bg)}
+.tf .stopwatch.paused .focus-action:hover{background:color-mix(in srgb,var(--accent) 85%,var(--ink))}
+.tf .stopwatch.running .focus-action:hover,.tf .focus button.primary:hover{background:#dfedff}
+.tf .stopwatch.running .end-focus,.tf .focus button.icon,.tf .focus .toolbar button{
+ color:white;background:#ffffff10;border:1px solid #ffffff60
+}
+.tf .stopwatch.running .end-focus:hover,.tf .focus button:not(.primary):hover{background:#ffffff28;color:white;border-color:white}
+.tf :is(.stopwatch.running,.focus) button:focus-visible{outline-color:white}
+.tf .focus .timer{font-size:clamp(30px,4vw,42px)}
+.tf .focus .meta{color:#d8e8ff}
+.tf .focus .stage{color:#f2f7ff;background:#ffffff20}
+.tf .focus .warning{color:#ffddad}
+.tf .small .focus .timer{font-size:clamp(30px,10vw,42px)}
+.tf .small .stopwatch .free-clock{font-size:clamp(32px,12vw,56px)}
+@media(min-width:741px){.tf .page-title .free-focus{order:1;margin-inline-start:0}.tf .page-title .free-focus:last-child{margin-inline-start:auto}}
+@media(max-width:950px){.tf .focus{flex-wrap:wrap}.tf .focus .copy{flex-basis:100%}.tf .focus .actions{margin-inline-start:auto}.tf .small .focus .actions{margin-inline-start:0}}
+@media(max-width:440px){.tf .focus .timer{font-size:clamp(24px,8vw,34px)}.tf .stopwatch button{min-width:90px}}

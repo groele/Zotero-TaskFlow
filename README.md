@@ -1,12 +1,22 @@
-# Zotero TaskFlow 0.0.1
+# Zotero TaskFlow 0.0.4
 
-[下载 Zotero TaskFlow 0.0.1](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.1/zotero-taskflow-0.0.1.xpi) · [发布说明](docs/releases/v0.0.1.md)
+[下载 Zotero TaskFlow 0.0.4](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.4/zotero-taskflow-0.0.4.xpi)
+
+点击工具栏左侧的蓝紫色对勾或按 Ctrl+Alt+T 打开工作台。默认在 Zotero 标签页中打开。右上角的「独立窗口」和「移回标签页」可以来回切换，保留当前页面、搜索和专注计时。重复打开会回到已打开的工作台。伴读窗口保持独立。
+
+TaskFlow 会记住上次切换的方式。也可以在「设置 → Zotero TaskFlow → 工作台与伴读」指定下次新开工作台时是否使用独立窗口。
 
 **版本编号从 0.0.1 重新开始。** 已安装较高版本号的用户请先备份，再从 Zotero 插件管理器手动安装此 XPI。
 
 以「今日工作」为入口，统一管理科研项目、文献筛选、渐进研读、专注计时与成果复盘。
 
 **全新起点。** 新版不读取或迁移 17.x 及更早版本的任务、设置和计时记录。旧文件保持原样。在 Zotero 数据目录的 taskflow-research 中保存独立数据库和备份。关闭自动写入时仍可读取文献、分类、批注和笔记。
+
+条目侧栏、「今日工作」和「全部任务」都有「新建待办」入口。输入内容后按回车保存，默认安排到今天，也可改期。日常待办不关联文献或项目，可在「全部任务 → 日常待办」筛选，不进入研读看板。
+
+在「今日工作」标题旁或伴读窗口点击「开始专注」即可直接计时，无需创建任务。暂停后可继续，结束后本次计时归零，时长保留在「今日专注」和「统计复盘」中。开始其他任务时，自由专注自动暂停。
+
+[本地存储规范](docs/local-storage.md) · [JSON Schema](docs/storage.schema.json)
 
 ## 快速开始
 

@@ -231,7 +231,7 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
       return
     }
     if (!current.papers.length) return
-    const focusId = event === 'add' ? current.focus?.taskId : undefined
+    const focusId = event === 'add' ? current.focus?.taskId ?? undefined : undefined
     void enqueue(async () => {
       const affected = new Set<string>()
       const removeResults = new Set<string>()
