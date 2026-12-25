@@ -1,0 +1,110 @@
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {JSDOM}=require('jsdom')
+const {buildSync}=require('esbuild')
+const source=buildSync({entryPoints:['src/host/section.ts'],write:false,bundle:true,format:'cjs'}).outputFiles[0].text
+const target={exports:{}}
+new Function('module','exports',source)(target,target.exports)
+const {registerSection}=target.exports
+function fixture(t){
+ const w=new JSDOM('<main></main>').window
+ const body=w.document.querySelector('main')
+ const item={libraryID:1,key:'A',isRegularItem:()=>true,getField:f=>f==='title'?'Research':''}
+ const callbacks=new Set(),commands=[],opened=[]
+ const state={
+  projects:[{id:'project1',name:'Laboratory'},{id:'project2',name:'Review'}],
+  tasks:[{paperId:'1:A',id:'read',stage:'skim',elapsed:7205000,planned:'',due:'2001-01-01',projectId:'project1',title:'Research',steps:[]}],
+  results:[],focus:null
+ }
+ let hook
+ const api={snapshot:()=>state,subscribe:fn=>{callbacks.add(fn);return ()=>callbacks.delete(fn)},
+  dispatch:async cmd=>{commands.push(cmd)},open:(...args)=>opened.push(args)}
+ const z={locale:'zh-CN',ItemPaneManager:{registerSection(h){hook=h;return 'view'},unregisterSection(){}}}
+ const dispose=registerSection(z,api,'icon')
+ const paint=()=>{for(const fn of callbacks)fn(state)}
+ const button=txt=>[...body.querySelectorAll('button')].find(b=>b.textContent===txt)
+ const render=()=>hook.onRender({body,item})
+ t.after(()=>{dispose();w.close()})
+ return {w,body,state,commands,opened,paint,button,callbacks,render}
+}
+
+test('side pane makes scheduling independent of deadline and shares global focus',t=>{
+ const {state,render,body,button,commands,paint}=fixture(t)
+ render()
+ assert.equal(body.querySelector('.tf-total').textContent,'02:00:05')
+ assert.equal(body.querySelector('.tf-task .tf-risk').textContent,'已逾期 · 2001-01-01')
+ button('加入今天').click()
+ const today=commands.at(-1)
+ assert.deepEqual(Object.keys(today.changes),['planned'])
+ assert.match(today.changes.planned,/^\d{4}-\d{2}-\d{2}$/)
+ assert.equal(state.tasks[0].due,'2001-01-01')
+ button('专注').click()
+ assert.deepEqual(commands.at(-1),{type:'start',id:'read'})
+ state.tasks[0].planned=today.changes.planned
+ state.focus={taskId:'read',since:Date.now()-10000}
+ paint()
+ assert.ok(button('已在今日').disabled)
+ assert.ok(body.querySelector('.tf-running .tf-time').textContent.startsWith('02:00:1'))
+ button('暂停').click()
+ assert.deepEqual(commands.at(-1),{type:'stop',id:'read'})
+})
+
+test('search uses bounded DOM and survives rerender; opening an excerpt uses its exact source key',t=>{
+ const {state,w,render,body,button,paint,opened}=fixture(t)
+ state.results=Array.from({length:5000},(_,i)=>({paperId:'1:A',id:'1:R'+i,kind:'annotation',createdAt:i,title:'Data '+i}))
+ render()
+ const count=()=>body.querySelectorAll('.tf-result').length
+ assert.equal(count(),0)
+ const detail=body.querySelector('details')
+ detail.open=true
+ detail.dispatchEvent(new w.Event('toggle'))
+ assert.equal(count(),8)
+ assert.ok(button('上一页').disabled)
+ button('下一页').click()
+ assert.equal(body.querySelector('.tf-excerpt').textContent,'Data 4991')
+ const search=body.querySelector('input')
+ search.value='Data 3333'
+ search.dispatchEvent(new w.Event('input'))
+ assert.equal(count(),1)
+ search.focus()
+ search.setSelectionRange(2,4)
+ state.tasks[0].stage='deep'
+ paint()
+ const next=body.querySelector('input')
+ assert.equal(next.value,'Data 3333')
+ assert.equal(w.document.activeElement,next)
+ assert.deepEqual([next.selectionStart,next.selectionEnd],[2,4])
+ assert.equal(count(),1)
+ body.querySelector('.tf-excerpt').click()
+ assert.deepEqual(opened,[['1:A','1:R3333']])
+})
+
+test('same-paper project selection survives snapshots, remount and detached frame cleanup',t=>{
+ const {state,w,body,render,paint,callbacks,button,commands}=fixture(t)
+ render()
+ const select=body.querySelector('select')
+ select.value='project2'
+ select.dispatchEvent(new w.Event('change'))
+ state.results.push({id:'2:NOT_THIS',paperId:'2:B',title:'Unrelated'})
+ paint()
+ assert.equal(select,body.querySelector('select'))
+ state.tasks[0].stage='deep'
+ paint()
+ assert.equal(body.querySelector('select').value,'project2')
+ render()
+ button('加入研读').click()
+ assert.equal(commands.at(-1).projectId,'project2')
+ assert.equal(callbacks.size,1)
+ w.dispatchEvent(new w.Event('unload'))
+ assert.equal(callbacks.size,0)
+})
+
+test('uses HTML namespace and text nodes, never renders untrusted markup',t=>{
+ const {state,render,body}=fixture(t)
+ state.tasks[0].title='<img src=x onerror=bad>'
+ state.projects[0].name='<script>alert()</script>'
+ render()
+ assert.equal(body.querySelector('button').namespaceURI,'http://www.w3.org/1999/xhtml')
+ assert.equal(body.querySelector('img,script'),null)
+ assert.match(body.querySelector('.tf-task').textContent,/img src=/)
+})

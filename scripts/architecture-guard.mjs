@@ -121,6 +121,11 @@ test('§3 Fluent catalogues are symmetric and free of duplicate keys across en-U
     assert.deepEqual(diff, [], `${lang} has extra keys not in en-US: ${diff.join(', ')}`);
     assert.deepEqual(missing, [], `${lang} is missing keys from en-US: ${missing.join(', ')}`);
   }
+  for (const lang of locales) {
+    const text=read('locale/'+lang+'/taskflow.ftl')
+    assert.match(text,/^taskflow-research-header =\s*\n +\.label =/m,'Fluent header text would replace pane body')
+    assert.match(text,/^taskflow-research-sidenav =\s*\n +\.title =/m)
+  }
   t.diagnostic(`${baseKeys.length} symmetric Fluent keys across all locales`);
 });
 
@@ -142,10 +147,9 @@ test('§3 preferences.xhtml has zero hardcoded UI text (100% Fluent data-l10n-id
     /<html:link\s+rel="localization"\s+href="taskflow\.ftl"\s*\/>/.test(xhtml),
     'preferences.xhtml must declare <html:link rel="localization" href="taskflow.ftl"/>'
   );
-  assert.ok(
-    xhtml.includes('id="todolist-tag-color-palette"') || xhtml.includes('id="taskflow-tag-color-palette"'),
-    'preferences.xhtml must declare color palette ID for tagsBinding.ts'
-  );
+  const locale=read('locale/en-US/taskflow.ftl')
+  for (const [,key] of xhtml.matchAll(/data-l10n-id="([^"]+)"/g)) assert.ok(locale.includes(key+' ='),key)
+  assert.doesNotMatch(xhtml,/>\s*[^\s<][^<]*</)
   t.diagnostic('preferences.xhtml confirmed 100% Fluent driven with first-card open rule');
 });
 
@@ -165,23 +169,15 @@ test('§3 source filenames carry no version numbers or transient prefixes', () =
   assert.deepEqual(bad, [], `version-prefixed or transient filenames detected: ${bad.join(', ')}`);
 });
 
-test('§4.1 every native preference has a settings-pane element or model binding', (t) => {
-  const prefText = read('prefs.js');
-  const modelText = read('src/preferences/model.ts');
-
-  const prefKeys = [
-    ...new Set([...prefText.matchAll(/pref\(\s*["']([^"']+)["']/g)].map((m) => m[1])),
-  ].sort();
-
-  assert.ok(prefKeys.length > 0, 'no native preferences found in prefs.js');
-
-  const missingInModel = prefKeys
-    .map((k) => k.replace('extensions.taskflow.', '').replace('extensions.todolist.', ''))
-    .filter((key) => !modelText.includes(key));
-
-  assert.deepEqual(missingInModel, [], `prefs unmounted in src/preferences/model.ts: ${missingInModel.join(', ')}`);
-  t.diagnostic(`${prefKeys.length} native preferences fully synced`);
-});
+test('§4.1 isolated settings have controls and opt-in defaults',()=>{
+  assert.doesNotMatch(read('prefs.js'),/pref\s*\(/)
+  const model=read('src/research/domain.ts')
+  assert.match(model,/notes:\s*false,\s*tags:\s*false/)
+  for (const key of ['notes','tags','reset','backup','restore','main','companion']){
+    assert.ok(read('chrome/content/preferences.xhtml').includes('id="tf-'+key+'"'))
+    assert.ok(read('src/host/settings.ts').includes("'"+key+"'"))
+  }
+})
 
 test('§4.2 settings pane declares the 16/24/40px alignment grid explicitly', (t) => {
   const css = read('chrome/content/assets/preferences.css');
@@ -226,6 +222,7 @@ test('§5.3 runtime scripts contain no deprecated Gecko/Zotero APIs', (t) => {
     ...walk('src', ['.ts']),
   ];
   const banned = [
+    {re:/\bownerGlobal\b|\.jsm\b|Components\.(interfaces|utils)/,label:'obsolete Gecko API'},
     { re: /\bComponents\.classes\b/, label: 'Components.classes' },
     { re: /\bCu\.import\s*\(/, label: 'legacy Cu.import' },
     { re: /\bCheckboxStateChange\b/, label: 'legacy CheckboxStateChange event' },
@@ -259,7 +256,7 @@ test('§5.4 runtime and bootstrap scripts have valid JavaScript syntax', (t) => 
   t.diagnostic(`verified syntax for ${scriptsToCheck.length} scripts including bootstrap.js`);
 });
 
-test('§6 version fields are aligned across manifest, package, lock, brand, UI, update feed and baseline', (t) => {
+test('§6 version alignment', function checkVersionAlignment(t) {
   const rootPkg = readJson('package.json');
   const rootLock = readJson('package-lock.json');
   const manifest = readJson('manifest.json');
@@ -267,20 +264,19 @@ test('§6 version fields are aligned across manifest, package, lock, brand, UI, 
   const update = readJson('update.json');
   const xhtml = read('chrome/content/preferences.xhtml');
 
-  const badgeVersion = xhtml.match(/class="todolist-pref-version">v([^<]+)</)?.[1];
+  assert.match(xhtml,/id="tf-build" data-l10n-id="taskflow-build"/)
+  assert.match(read('src/host/settings.ts'),/version:app.version/)
+  for(const lang of ['zh-CN','en-US'])assert.match(read('locale/'+lang+'/taskflow.ftl'),/taskflow-build = .*v\{ \$version \}/)
+  for(const doc of ['README.md','README.en.md','CHANGELOG.md','prefs.js'])assert.ok(read(doc).slice(0,400).includes(rootPkg.version))
+  assert.equal(rootLock.packages[''].version,rootPkg.version)
   const updateVersion = update.addons['taskflow@groele.org']?.updates?.[0]?.version;
-  const zhFtlVersion = read('locale/zh-CN/taskflow.ftl').match(/taskflow-pref-package-download-link\s*=.*v(\d+\.\d+\.\d+)/)?.[1];
-  const enFtlVersion = read('locale/en-US/taskflow.ftl').match(/taskflow-pref-package-download-link\s*=.*v(\d+\.\d+\.\d+)/)?.[1];
 
   const versions = {
     'manifest.json': manifest.version,
     'package.json': rootPkg.version,
     'package-lock.json': rootLock.version,
     'docs/brand/product.json': product.version,
-    'preferences.xhtml badge': badgeVersion,
     'update.json': updateVersion,
-    'locale/zh-CN/taskflow.ftl': zhFtlVersion,
-    'locale/en-US/taskflow.ftl': enFtlVersion,
   };
 
   const unique = [...new Set(Object.values(versions))];
@@ -295,6 +291,8 @@ test('§9 update feeds point at valid released HTTPS URLs and complete SHA-512 h
   assert.ok(entries.length > 0, 'no update entries in update.json');
 
   const latest = entries[0];
+  // A higher legacy version would send the restarted series back to the old workspace.
+  assert.equal(entries.length, 1, 'TaskFlow must advertise only the current installer');
   assert.match(
     latest.update_link,
     new RegExp('^https://github\\.com/groele/Zotero-TaskFlow/releases/download/v' + baseline.lastReleasedVersion.replace(/\./g, '\\.') + '/zotero-taskflow-' + baseline.lastReleasedVersion.replace(/\./g, '\\.') + '\\.xpi$'),

@@ -12,8 +12,6 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_ROOTS = ("chrome", "locale")
-PACKAGE_FILES = ("bootstrap.js", "chrome.manifest", "manifest.json", "prefs.js", "icon.png", "icon@2x.png")
 REQUIRED_FILES = (
     "bootstrap.js",
     "chrome.manifest",
@@ -22,14 +20,13 @@ REQUIRED_FILES = (
     "icon.png",
     "icon@2x.png",
     "chrome/content/scripts/index.js",
-    "chrome/content/scripts/itemPane.js",
+    "chrome/content/scripts/workbench.js",
     "chrome/content/scripts/preferences.js",
     "chrome/content/preferences.xhtml",
     "chrome/content/assets/preferences.css",
-    "chrome/content/js/taskRules.js",
-    "chrome/content/js/literatureWorkflow.js",
-    "chrome/content/js/diagnostics.js",
-    "chrome/content/js/taskCard.js",
+    "chrome/content/assets/workbench.css",
+    "chrome/content/assets/review.css",
+    "chrome/content/assets/inbox.css",
     "chrome/content/index.html",
     "locale/en-US/taskflow.ftl",
     "locale/zh-CN/taskflow.ftl",
@@ -61,7 +58,10 @@ def main() -> int:
     parser.add_argument('--output', type=Path, help='Write the XPI to this path instead of the repository default')
     parser.add_argument('--candidate', action='store_true',
                         help='Build an unreleased candidate without adding it to the public update feed')
+    parser.add_argument('--update-feeds',action='store_true')
     args = parser.parse_args()
+    if args.candidate and args.update_feeds:
+        parser.error('candidate cannot update feeds')
     if args.candidate and not args.output:
         parser.error('--candidate requires --output so it cannot overwrite a release asset')
     manifest_path = ROOT / "manifest.json"
@@ -105,18 +105,20 @@ def main() -> int:
         if not (ROOT / relative).is_file():
             raise FileNotFoundError(f"Required package file is missing: {relative}")
 
-    files = [ROOT / relative for relative in PACKAGE_FILES]
-    for directory in PACKAGE_ROOTS:
-        files.extend(path for path in (ROOT / directory).rglob("*") if path.is_file())
-    files = sorted(set(files), key=lambda path: path.relative_to(ROOT).as_posix())
-
+    files = [ROOT / relative for relative in sorted(REQUIRED_FILES)]
     target = args.output.resolve() if args.output else ROOT / f"zotero-taskflow-{version}.xpi"
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_target = target.with_suffix(target.suffix + ".tmp")
     try:
         with zipfile.ZipFile(temp_target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
             for path in files:
-                archive.write(path, path.relative_to(ROOT).as_posix())
+                member = zipfile.ZipInfo(path.relative_to(ROOT).as_posix(), (1980,1,1,0,0,0))
+                member.create_system = 3
+                member.external_attr = 0o100644 << 16
+                content = path.read_bytes()
+                if path.suffix != '.png':
+                    content = content.replace(b'\r\n',b'\n')
+                archive.writestr(member, content, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
         with zipfile.ZipFile(temp_target, "r") as archive:
             bad_member = archive.testzip()
             if bad_member:
@@ -125,8 +127,12 @@ def main() -> int:
             if packaged_manifest.get("version") != version:
                 raise ValueError("Packaged manifest version does not match source")
         if matching_update:
+            if args.update_feeds:
+                matching_update['update_hash'] = 'sha512:' + hashlib.sha512(temp_target.read_bytes()).hexdigest()
             validate_update_hash(matching_update, temp_target)
         temp_target.replace(target)
+        if args.update_feeds:
+            (ROOT/'update.json').write_text(json.dumps(update_feed,indent=2,ensure_ascii=False)+'\n', encoding='utf8',newline='\n')
     finally:
         if temp_target.exists():
             temp_target.unlink()

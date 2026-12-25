@@ -9,20 +9,21 @@ console.log("[esbuild] Building Zotero TaskFlow TypeScript bundles...");
 
 const entryList = [
   {
-    in: "src/index.ts",
+    in: "src/host/runtime.ts",
     out: "chrome/content/scripts/index.js",
   },
   {
-    in: "src/preferences.ts",
+    in: "src/host/settings.ts",
     out: "chrome/content/scripts/preferences.js",
   },
   {
-    in: "src/itemPane.ts",
-    out: "chrome/content/scripts/itemPane.js",
+    in: "src/host/view.ts",
+    out: "chrome/content/scripts/workbench.js",
   },
 ];
 
 const metafiles = [];
+await fs.mkdir(path.join(root,"chrome/content/scripts"),{recursive:true});
 
 for (const entry of entryList) {
   const result = await build({
@@ -43,12 +44,6 @@ for (const entry of entryList) {
   for (const file of result.outputFiles) {
     let bundledText = Buffer.from(file.contents).toString("utf8");
     bundledText = bundledText.replace(/\r\n/g, "\n");
-    if (entry.out.endsWith("preferences.js")) {
-      bundledText = bundledText.replace(
-        '["windowMode", "工作区默认打开模式", "select"',
-        "['windowMode', '工作区默认打开模式', 'select'"
-      );
-    }
     const finalBuffer = Buffer.from(bundledText, "utf8");
     const previous = await fs.readFile(file.path).catch(() => null);
     if (!previous?.equals(finalBuffer)) {

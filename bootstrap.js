@@ -123,9 +123,9 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
       version,
       Zotero,
       Services,
-      Components,
-      Cc: typeof Cc !== 'undefined' ? Cc : Components?.classes,
-      Ci: typeof Ci !== 'undefined' ? Ci : Components?.interfaces,
+
+      Cc,
+      Ci,
       ChromeUtils: typeof ChromeUtils !== 'undefined' ? ChromeUtils : mainWindow?.ChromeUtils,
       IOUtils: typeof IOUtils !== 'undefined' ? IOUtils : mainWindow?.IOUtils,
       PathUtils: typeof PathUtils !== 'undefined' ? PathUtils : mainWindow?.PathUtils,
@@ -135,9 +135,6 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
     };
     ctx._globalThis = ctx;
 
-    Services.scriptloader.loadSubScript(`${rootURI}chrome/content/js/taskRules.js`, ctx);
-    Services.scriptloader.loadSubScript(`${rootURI}chrome/content/js/literatureWorkflow.js`, ctx);
-    Services.scriptloader.loadSubScript(`${rootURI}chrome/content/scripts/itemPane.js`, ctx);
     Services.scriptloader.loadSubScript(`${rootURI}chrome/content/scripts/index.js`, ctx);
   } catch (error) {
     Zotero?.logError?.('Failed to startup TaskFlow addon: ' + error);
@@ -157,6 +154,7 @@ async function shutdown({ id, version, resourceURI, rootURI }, reason) {
   ++startupGeneration;
   cancelZoteroWait?.();
   if (reason === APP_SHUTDOWN) {
+    await Zotero?.TaskFlow?.shutdown?.();
     return;
   }
   try {
@@ -184,3 +182,7 @@ async function shutdown({ id, version, resourceURI, rootURI }, reason) {
 }
 
 function uninstall(data, reason) {}
+
+
+function onMainWindowLoad({window}) { Zotero?.TaskFlow?.attach(window); }
+function onMainWindowUnload({window}) { Zotero?.TaskFlow?.detach(window); }

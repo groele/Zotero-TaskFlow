@@ -1,564 +1,158 @@
-/* TaskFlow preferences: Standardized native palette and controls.
- * Aligned with Workspace AGENTS.md 4.2 Standard (2026-11-02 Unified Baseline):
- * - Container Base: Card Outer Border x=0, padding-inline: 16px
- * - Level 1: Card Heading summary margin: -16px; padding: 12px 16px;
- * - Level 2: Primary Control Icon at 16px, Label text at 40px (16px icon + 8px gap)
- * - Level 3: Subordinate Description & Controls indented at 24px (aligned with 40px Golden Line)
- */
-
-.todolist-prefs-container {
-  --flow-pref-text: var(--fill-primary, light-dark(#262626, #eeeeee));
-  --flow-pref-muted: light-dark(#555555, #cccccc);
-  --flow-pref-accent: light-dark(#245ac7, #9bbcff);
-  --flow-pref-border: color-mix(in srgb, currentColor 18%, transparent);
-  --flow-pref-divider: color-mix(in srgb, currentColor 12%, transparent);
-  --flow-pref-surface: color-mix(in srgb, currentColor 2%, transparent);
-  --flow-pref-hover: color-mix(in srgb, currentColor 4%, transparent);
-  --flow-pref-danger: light-dark(#b42318, #ff9b90);
-  --flow-pref-warning: light-dark(#9a6700, #f6c760);
-  --zotero-text-secondary: var(--flow-pref-muted);
-  --zotero-text-muted: var(--flow-pref-muted);
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 780px;
+#taskflow-research-settings {
+  --tf-accent: #2e62d4;
+  --tf-muted: color-mix(in srgb, currentColor 74%, transparent);
+  --tf-line: color-mix(in srgb, currentColor 14%, transparent);
+  --tf-wash: color-mix(in srgb, var(--tf-accent) 7%, transparent);
+  --tf-error: #a54329;
+  --tf-indent: 24px;
+  font: 14px/1.55 system-ui, "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  color: var(--fill-primary, CanvasText);
+  padding: 4px 12px 12px;
   min-width: 0;
-  margin-inline: auto;
-  padding: 12px 16px 28px;
-  color: var(--flow-pref-text);
-  font-family: system-ui, 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.todolist-prefs-container *,
-.todolist-prefs-container *::before,
-.todolist-prefs-container *::after { box-sizing: border-box; }
-
-.todolist-pref-header {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  margin: 0 0 14px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--flow-pref-divider);
-}
-
-.todolist-pref-title-row { display: flex; align-items: center; gap: 8px; }
-.todolist-pref-brand-icon { width: 20px; height: 20px; flex: 0 0 auto; }
-.todolist-pref-title-row h1 {
-  margin: 0;
-  color: var(--flow-pref-text);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.todolist-pref-version {
-  padding: 1px 6px;
-  border: 1px solid var(--flow-pref-border);
-  border-radius: 4px;
-  background: var(--flow-pref-surface);
-  color: var(--flow-pref-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.todolist-pref-status {
-  margin: 0;
-  color: var(--flow-pref-muted);
-  font-size: 13px;
   overflow-wrap: anywhere;
 }
-.todolist-pref-error { color: var(--flow-pref-danger); }
-
-/* Card Container: Base x=0, horizontal padding-inline: 16px */
-.todolist-pref-card {
-  display: block;
-  min-width: 0;
-  margin: 0 0 12px;
-  padding: 16px;
-  border: 1px solid var(--flow-pref-border);
-  border-radius: 9px;
-  background: var(--flow-pref-surface);
+@media (prefers-color-scheme: dark) {
+  #taskflow-research-settings { --tf-accent: #92baff; --tf-error: #ffb199; }
 }
-
-.todolist-pref-card:last-of-type { margin-bottom: 0; }
-
-/* Level 1: Full-width Header with 16px padding */
-.todolist-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+#taskflow-research-settings [hidden] { display: none !important; }
+#taskflow-research-settings h1 {
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  margin: 2px 0 9px;
+}
+#taskflow-research-settings .todolist-pref-card {
+  padding: 16px;
+  border: 1px solid var(--tf-line);
+  border-radius: 9px;
+  margin-block: 5px;
+  min-width: 0;
+  font: inherit;
+  background: color-mix(in srgb, Canvas 36%, transparent);
+}
+#taskflow-research-settings .todolist-card-header {
   margin: -16px;
   padding: 12px 16px;
-  color: var(--flow-pref-text);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 14px;
-  font-weight: 600;
   line-height: 1.5;
+  font-weight: 600;
   cursor: pointer;
   list-style: none;
-  user-select: none;
 }
-
-.todolist-card-header::-webkit-details-marker { display: none; }
-.todolist-card-header::marker { content: ""; }
-.todolist-card-header::after {
-  content: "›";
-  flex: 0 0 auto;
-  color: var(--flow-pref-muted);
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 1;
-  transform: rotate(0);
-  transition: transform 120ms ease;
+#taskflow-research-settings .todolist-card-header > span:first-child { flex: 1; }
+#taskflow-research-settings .todolist-card-header::after {
+  content: "";
+  flex: 0 0 7px;
+  height: 7px;
+  border-inline-end: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  color: var(--tf-muted);
 }
-
-.todolist-pref-card[open] > .todolist-card-header::after { transform: rotate(90deg); }
-.todolist-card-header:hover { background: var(--flow-pref-hover); }
-.todolist-card-header:focus-visible {
-  outline: 2px solid var(--flow-pref-accent);
-  outline-offset: -2px;
-  border-radius: 8px;
+#taskflow-research-settings details[open] summary {
+  background: var(--tf-wash);
+  border-radius: 8px 8px 0 0;
+  border-bottom: 1px solid var(--tf-line);
+  margin-bottom: 12px;
 }
-
-.todolist-pref-card[open] > .todolist-card-header {
-  border-bottom: 1px solid var(--flow-pref-divider);
+#taskflow-research-settings details[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+  color: var(--tf-accent);
 }
-
-.todolist-card-title { min-width: 0; overflow-wrap: anywhere; }
-.todolist-card-chevron { display: none; }
-
-/* Card Content: Starts at Content Line (x=16px inside card) */
-.todolist-card-body {
-  min-width: 0;
-  margin: 0;
-  padding-top: 14px;
+#taskflow-research-settings .todolist-card-header:hover { background: var(--tf-wash); }
+#taskflow-research-settings .tf-badge {
+  color: var(--tf-muted);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 45%;
 }
-
-.todolist-pref-content { display: flex; flex-direction: column; min-width: 0; }
-
-.todolist-pref-desc {
-  margin: 0 0 10px;
-  color: var(--flow-pref-muted);
+#taskflow-research-settings .tf-badge[data-tone="ok"] { color: var(--tf-accent); }
+#taskflow-research-settings .tf-badge[data-tone="error"] { color: var(--tf-error); }
+#taskflow-research-settings p {
+  margin-block: 0;
+  margin-inline-start: 0;
+  font: inherit;
   font-size: 13px;
   line-height: 1.6;
+  color: var(--tf-muted);
 }
-
-.todolist-pref-desc code {
-  padding: 1px 4px;
-  border: 1px solid var(--flow-pref-divider);
-  border-radius: 3px;
-  background: var(--flow-pref-surface);
-  color: var(--flow-pref-text);
-  font: 13px/1.5 ui-monospace, Consolas, monospace;
+#taskflow-research-settings label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 13px 0 0;
+  font: inherit;
+  cursor: pointer;
 }
-
-.todolist-pref-subheading {
+#taskflow-research-settings input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 3px 0 0;
+  accent-color: var(--tf-accent);
+}
+#taskflow-research-settings p.tf-subordinate {
+  margin-inline-start: var(--tf-indent);
+  margin-block-start: 2px;
+}
+#taskflow-research-settings .tf-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 16px 0 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--flow-pref-divider);
-  color: var(--flow-pref-text);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
+  margin-block-start: 14px;
 }
-.todolist-pref-subheading:first-child,
-.todolist-pref-desc + .todolist-pref-subheading {
-  margin-top: 6px;
-  padding-top: 0;
-  border-top: 0;
-}
-
-/* Level 2: Primary Checkbox Row - Icon at 0 (16px), Label text at 24px (40px Golden Line) */
-.todolist-check-row {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  min-width: 0;
+#taskflow-research-settings button {
+  appearance: none;
   margin: 0;
-  padding: 6px 0;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1.6;
-  transition: opacity 120ms ease;
-}
-
-/* Level 3: Subordinate Checkbox Row - 24px indent to align with 40px Golden Line */
-.todolist-check-row.is-subordinate {
-  margin-inline-start: 24px;
-}
-
-/* Level 3: Subordinate Help Description - 24px indent to align with 40px Golden Line */
-.todolist-check-row + .todolist-pref-desc {
-  margin: 2px 0 10px 24px;
-}
-
-/* Level 2: Primary Select/Input Row - Flush at 16px content line */
-.todolist-control-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(10em, 17em);
-  align-items: center;
-  gap: 8px 14px;
-  min-width: 0;
-  margin-inline-start: 0;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--flow-pref-divider);
-  transition: opacity 120ms ease;
-}
-
-/* Level 3: Subordinate Select/Input Row - 24px indent to align with 40px Golden Line */
-.todolist-control-row.is-subordinate {
-  margin-inline-start: 24px;
-}
-
-.todolist-control-row:last-child { border-bottom: 0; }
-
-.todolist-control-label {
-  min-width: 0;
-  color: var(--flow-pref-text);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.6;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-
-.todolist-control {
-  appearance: auto;
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 5px 8px;
-  border: 1px solid var(--flow-pref-border);
-  border-radius: 4px;
-  background: Field;
-  color: var(--flow-pref-text);
+  padding: 5px 12px;
+  border: 1px solid var(--tf-line);
+  border-radius: 6px;
   font: inherit;
-  font-size: 14px;
-}
-
-select.todolist-control { width: 100%; cursor: pointer; }
-
-.todolist-check-row input[type="checkbox"].todolist-control {
-  appearance: auto;
-  flex: 0 0 16px;
-  width: 16px;
-  min-width: 16px;
-  max-width: 16px;
-  height: 16px;
-  min-height: 16px;
-  max-height: 16px;
-  margin: 3px 0 0;
-  padding: 0;
-  border: initial;
-  border-radius: initial;
-  background: initial;
-  accent-color: var(--flow-pref-accent);
+  color: inherit;
+  background: transparent;
+  white-space: normal;
   cursor: pointer;
 }
-
-.todolist-control:disabled { cursor: default; }
-
-.todolist-prefs-container :focus-visible {
-  outline: 2px solid var(--flow-pref-accent);
+#taskflow-research-settings :is(#tf-main, #tf-backup, #tf-restore):enabled {
+  background: #2e62d4;
+  border-color: #2e62d4;
+  color: white;
+}
+#taskflow-research-settings button:enabled:hover {
+  background: var(--tf-wash);
+  border-color: var(--tf-accent);
+}
+#taskflow-research-settings :is(#tf-main, #tf-backup, #tf-restore):enabled:hover { background: #214da9; }
+#taskflow-research-settings button:disabled { opacity: .56; cursor: default; }
+#taskflow-research-settings :is(button, summary, input):focus-visible {
+  outline: 2px solid var(--tf-accent);
   outline-offset: 2px;
 }
-
-.todolist-pref-btn {
-  min-width: 0;
-  min-height: 32px;
-  padding: 6px 12px;
-  border: 1px solid var(--flow-pref-border);
-  border-radius: 4px;
-  background: Field;
-  color: var(--flow-pref-text);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.5;
-  cursor: pointer;
-  user-select: none;
-}
-
-.todolist-pref-btn:hover { background: var(--flow-pref-hover); }
-
-.todolist-pref-btn-primary {
-  border-color: color-mix(in srgb, var(--flow-pref-accent) 42%, transparent);
-  background: color-mix(in srgb, var(--flow-pref-accent) 6%, transparent);
-  color: var(--flow-pref-accent);
-}
-
-.todolist-pref-btn-primary:hover {
-  background: color-mix(in srgb, var(--flow-pref-accent) 12%, transparent);
-}
-
-.todolist-pref-btn-danger {
-  border-color: color-mix(in srgb, var(--flow-pref-danger) 42%, transparent);
-  background: color-mix(in srgb, var(--flow-pref-danger) 6%, transparent);
-  color: var(--flow-pref-danger);
-}
-
-.todolist-pref-btn-danger:hover {
-  background: color-mix(in srgb, var(--flow-pref-danger) 12%, transparent);
-}
-
-.todolist-pref-btn-warning {
-  border-color: color-mix(in srgb, var(--flow-pref-warning) 42%, transparent);
-  background: color-mix(in srgb, var(--flow-pref-warning) 6%, transparent);
-  color: var(--flow-pref-warning);
-}
-
-.todolist-pref-btn-warning:hover {
-  background: color-mix(in srgb, var(--flow-pref-warning) 12%, transparent);
-}
-
-.todolist-pref-danger-heading {
-  color: var(--flow-pref-danger);
-}
-
-.todolist-check-row.is-disabled,
-.todolist-control-row.is-disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.todolist-pref-tag-list,
-.todolist-pref-tags-container,
-.todolist-tag-creator-bar,
-.todolist-export-grid,
-.todolist-import-bar,
-.todolist-shortcut-help {
-  margin-inline-start: 24px;
-}
-
-.todolist-pref-tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-block: 8px 10px;
-}
-
-.todolist-tag-creator-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.todolist-tag-input,
-.todolist-import-select {
-  max-width: 240px;
-  flex: 1 1 180px;
-}
-
-.todolist-color-picker-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--flow-pref-divider);
-  border-radius: 999px;
-  background: Field;
-}
-
-.todolist-export-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.todolist-import-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-
-.todolist-import-status {
-  margin: 6px 0 0 24px;
-  font-size: 13px;
-  font-weight: 500;
-  min-height: 1.4em;
-}
-
-.todolist-shortcut-help {
-  margin-top: 6px;
+#taskflow-research-settings #tf-recovery-help { margin-top: 10px; }
+#taskflow-research-settings .tf-message {
+  margin: 6px 0;
   padding: 10px 14px;
-  border: 1px solid var(--flow-pref-divider);
-  border-radius: 7px;
-  background: Field;
-}
-
-.todolist-shortcut-help .todolist-pref-desc {
-  margin: 0;
-}
-
-.todolist-pref-btn {
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.todolist-pref-color-dot {
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  min-height: 20px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: transform 120ms ease, box-shadow 120ms ease;
-}
-
-.todolist-pref-color-dot:hover {
-  transform: scale(1.1);
-}
-
-.todolist-pref-color-dot.active {
-  border-color: var(--flow-pref-text);
-  box-shadow: 0 0 0 2px Field;
-  transform: scale(1.1);
-}
-
-.todolist-pref-tag-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border: 1px solid var(--flow-pref-border);
-  border-radius: 999px;
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.todolist-pref-tag-delete {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0.7;
-}
-
-.todolist-pref-tag-delete:hover {
-  opacity: 1;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-}
-
-.todolist-pref-actions,
-.todolist-action-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  margin-inline-start: 24px;
-}
-
-.todolist-action-group-danger {
-  margin-top: 8px;
-}
-
-.todolist-pref-callout {
-  margin: 10px 0;
-  margin-inline-start: 24px;
-  padding: 8px 12px;
-  border: 1px solid var(--flow-pref-divider);
-  border-radius: 6px;
-  background: var(--flow-pref-surface);
+  border-inline-start: 3px solid currentColor;
+  border-radius: 5px;
+  color: var(--tf-accent);
+  background: var(--tf-wash);
   font-size: 13px;
   line-height: 1.6;
 }
-
-.todolist-pref-callout-warning {
-  border-color: color-mix(in srgb, var(--flow-pref-warning) 30%, transparent);
-  background: color-mix(in srgb, var(--flow-pref-warning) 8%, transparent);
+#taskflow-research-settings .tf-message[data-tone="error"] {
+  color: var(--tf-error);
+  background: color-mix(in srgb, var(--tf-error) 7%, transparent);
 }
-
-/* Release Notes / Diagnostic Section */
-.todolist-release-info,
-.todolist-pref-release-info {
-  margin-top: 14px;
-  padding: 16px;
-  border: 1px solid var(--flow-pref-border);
-  border-radius: 9px;
-  background: var(--flow-pref-surface);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.todolist-release-title,
-.todolist-pref-release-title {
-  margin-bottom: 8px;
-  color: var(--flow-pref-text);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.todolist-release-info dl,
-.todolist-pref-release-info dl {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-}
-
-.todolist-release-info dl > div,
-.todolist-pref-release-info dl > div,
-.todolist-release-row {
-  display: grid;
-  grid-template-columns: minmax(6em, 8em) minmax(0, 1fr);
-  gap: 8px;
-  padding: 3px 0;
-  border-bottom: 1px solid var(--flow-pref-divider);
-}
-
-.todolist-release-info dl > div:last-child,
-.todolist-pref-release-info dl > div:last-child,
-.todolist-release-row:last-child {
-  border-bottom: none;
-}
-
-.todolist-release-info dt,
-.todolist-pref-release-info dt,
-.todolist-release-label {
-  color: var(--flow-pref-muted);
-  font-weight: 500;
-}
-
-.todolist-release-info dd,
-.todolist-pref-release-info dd,
-.todolist-release-value {
-  margin: 0;
-  color: var(--flow-pref-text);
-  overflow-wrap: anywhere;
-}
-
-.todolist-release-info a,
-.todolist-pref-release-info a {
-  color: var(--flow-pref-accent);
-  text-decoration: none;
-}
-
-.todolist-release-info a:hover,
-.todolist-pref-release-info a:hover {
-  text-decoration: underline;
+#taskflow-research-settings .tf-message p { color: inherit; }
+#taskflow-research-settings #tf-retry { margin-top: 8px; font-size: 14px; }
+#taskflow-research-settings #tf-build {
+  margin-block-start: 10px;
+  font-size: 12px;
+  color: var(--tf-muted);
 }

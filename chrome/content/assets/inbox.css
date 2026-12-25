@@ -1,0 +1,103 @@
+/* Reading inbox · compact collection filters and batch actions */
+.tf .inbox {
+  container-type:inline-size;
+  --inbox-tint:color-mix(in srgb,var(--accent) 6%,var(--bg));
+  --inbox-rule:color-mix(in srgb,var(--accent) 28%,var(--line));
+  font-size:var(--tf-body);
+  min-width:0;
+}
+.tf .inbox-head,.tf .inbox-tabs,.tf .inbox-commands,.tf .inbox-date{
+  display:flex;
+  align-items:center;
+  gap:6px
+}
+.tf .inbox-head{
+  justify-content:space-between;
+  align-items:flex-end;
+  gap:12px;
+  border-bottom:1px solid var(--line)
+}
+.tf .inbox-head select {
+  max-width:40%;
+  margin-bottom:7px;
+  height:34px;
+  padding:3px 6px;
+  border-radius:5px
+}
+.tf .inbox-tabs{gap:4px;margin-bottom:-1px}
+.tf .inbox-tabs button{
+  min-height:43px;
+  padding:8px 13px 11px;
+  gap:7px;
+  white-space:nowrap;
+  appearance:none;
+  color:var(--muted);
+  background:none;
+  border:none;
+  border-radius:0;
+  border-bottom:2px solid transparent
+}
+.tf .inbox-tabs small{font-size:var(--tf-detail);color:inherit;font-weight:500}
+.tf .inbox-tabs :is(button:hover,button[aria-pressed=true]){color:var(--accent)}
+.tf .inbox-tabs [aria-pressed=true]{font-weight:600;border-bottom-color:var(--accent)}
+.tf .inbox .bulk {
+  background:var(--rail);
+  border-bottom:1px solid var(--line);
+  border-radius:0;
+  min-height:42px;
+  padding:9px 12px;
+  margin:0;
+  gap:8px 14px;
+  z-index:1;
+  top:0
+}
+.tf .inbox .bulk:has(.inbox-commands){background:var(--inbox-tint);border-color:var(--inbox-rule)}
+.tf .inbox .bulk .check{white-space:nowrap;gap:12px}
+.tf .inbox .bulk .link{min-height:28px;padding:2px}
+.tf .inbox .inbox-hidden {color:var(--warm)}
+.tf .inbox .inbox-commands{flex-wrap:wrap;margin-inline-start:auto}
+.tf .inbox .inbox-button,.tf .inbox button.primary,.tf .inbox input[type=date]{
+  border-radius:5px;
+  font-size:var(--tf-body);
+  min-height:34px;
+  padding:3px 9px;
+  gap:5px
+}
+.tf .inbox input[type=date]{width:150px;padding-inline:6px}
+.tf .inbox svg{width:16px;height:16px}
+.tf .inbox .inbox-button{border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.tf .inbox .inbox-button:enabled:hover{background:var(--inbox-tint);color:var(--accent);border-color:var(--accent)}
+.tf .inbox .task{padding:15px 12px;gap:15px;border-radius:0}
+.tf .inbox .task:has(input:checked){background:var(--inbox-tint)}
+.tf .inbox .task .actions{gap:7px}
+.tf .inbox .task .icon{padding:6px}
+.tf .inbox .task .actions .inbox-button{color:var(--accent);border-color:var(--inbox-rule)}
+.tf .inbox .inbox-cross{
+  display:inline-flex;align-items:center;gap:5px;color:var(--muted);
+  border-bottom:1px dotted currentColor;cursor:help
+}
+.tf .inbox .inbox-fresh{color:var(--accent);font-weight:600}
+.tf .inbox .inbox-fresh:before{content:"";display:inline-block;vertical-align:2px;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px}
+.tf .projects .summary .toolbar{gap:4px}
+.tf .projects .summary .toolbar button{font-size:var(--tf-body);min-height:34px;padding:4px 6px}
+.tf .projects .summary .toolbar button:first-child{background:var(--wash);border-radius:5px}
+.tf .projects .summary header .title{line-height:1.45}
+.tf .projects .summary progress{height:6px}
+@container(max-width:610px) {
+ .tf .inbox-head{align-items:stretch;flex-direction:column-reverse;gap:3px}
+ .tf .inbox-head select{max-width:100%;width:100%;margin-bottom:2px}
+ .tf .inbox-tabs{gap:0}
+ .tf .inbox-tabs button{flex:1;padding:6px 4px;gap:4px;min-height:40px}
+ .tf .inbox .task{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;padding-block:12px}
+ .tf .inbox .task>input{margin-top:3px}
+ .tf .inbox .actions{grid-column:2}
+ .tf .inbox .inbox-commands{margin-left:0}
+}
+@container(max-width:345px) {
+ .tf .inbox-tabs{overflow:auto}
+ .tf .inbox-tabs button{flex:1;padding-inline:2px;font-size:var(--tf-detail)}
+ .tf .inbox .bulk{position:static}
+}
+.tf .inbox .task .actions{max-width:none;flex-wrap:nowrap}
+.tf .projects .inbox-wait{color:var(--warm)}
+.tf .inbox .task .actions button.inbox-button{padding-inline:9px}

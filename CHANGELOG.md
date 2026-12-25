@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.1 - 2026-12-25
+
+The research workspace starts a new numbering series. Install manually if you already have a higher version. TaskFlow preserves legacy files and starts a separate SQLite workspace without importing 17.x data or preferences.
+
+- Screen papers from linked Zotero collections, then plan independent reading tasks for each project.
+- Schedule multiple tasks without changing deadlines. Use the board, calendar, priorities and 7-day or 30-day review.
+- Share a single focus timer across the main window, companion and item pane. Connect native notes and annotations with the current task.
+- Keep note and tag writes off by default. Back up the workspace from TaskFlow settings.
+
+## Earlier release series
+
 ## 17.1.1 - 2026-12-04
 
 ### Sidebar UI & Visual Harmony Polish
