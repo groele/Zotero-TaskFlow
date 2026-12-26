@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.8 - 2026-12-26
+
+- Reconnect tasks after verified same-library merges while preserving focus and results. Keep ambiguous links untouched. Validate snapshot times and sort same-second records accurately.
+
 ## 0.0.6 - 2026-12-26
 
 - 统一备份位置、自动备份和恢复操作。校验通过后方可恢复，保留已有工作目录。

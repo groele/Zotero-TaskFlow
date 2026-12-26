@@ -1,6 +1,6 @@
-# Zotero TaskFlow 0.0.6
+# Zotero TaskFlow 0.0.8
 
-[下载 Zotero TaskFlow 0.0.6](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.6/zotero-taskflow-0.0.6.xpi)
+[下载 Zotero TaskFlow 0.0.8](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.8/zotero-taskflow-0.0.8.xpi)
 
 点击工具栏左侧的蓝紫色对勾或按 Ctrl+Alt+T 打开工作台。默认在 Zotero 标签页中打开。右上角的「独立窗口」和「移回标签页」可以来回切换，保留当前页面、搜索和专注计时。重复打开会回到已打开的工作台。伴读窗口保持独立。
 
@@ -17,6 +17,10 @@ TaskFlow 会记住上次切换的方式。也可以在「设置 → Zotero TaskF
 在「今日工作」标题旁或伴读窗口点击「开始专注」即可直接计时，无需创建任务。暂停后可继续，结束后本次计时归零，时长保留在「今日专注」和「统计复盘」中。开始其他任务时，自由专注自动暂停。
 
 [本地存储规范](docs/local-storage.md) · [JSON Schema](docs/storage.schema.json)
+
+## 合并重复文献
+
+Zotero 合并后刷新工作台。仅当同一文库有唯一明确的替代关系，且已关联的笔记、批注都已转入新条目时，TaskFlow 才重新关联任务。自定义标题、各项目独立进度、研读成果和专注时长保持不变。若当前项目已有目标任务、匹配不唯一或成果未转入，原记录保留并提示核对。请先核对 Zotero 条目与子项，再刷新。不会根据 DOI 或题名猜测。
 
 ## 快速开始
 

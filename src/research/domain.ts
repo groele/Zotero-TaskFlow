@@ -116,6 +116,28 @@ export function transition(before: State, command: Command, now: number): State 
     case 'paper':
       upsert(command.paper)
       break
+    case 'relink': {
+      check(before.revision === command.revision, '任务已变更，请重新刷新文献')
+      const sources = new Set(command.sources)
+      const target = command.target
+      check(sources.size && !sources.has(target.id) && !target.missing)
+      const library = target.id.split(':')[0]
+      const linked = new Set(state.tasks.map(t => t.paperId))
+      for (const id of sources) {
+        check(id.split(':')[0] === library && linked.has(id))
+      }
+      // Update every project and result in the same SQLite transaction. Keep the
+      // original task IDs, session ledger, focus checkpoint and all user edits.
+      upsert(target)
+      for (const id of sources) papers().delete(id)
+      papersChanged = true
+      state.tasks = state.tasks.map(t => t.paperId && sources.has(t.paperId) ? {...t,paperId:target.id} : t)
+      state.results = state.results.map(r => sources.has(r.paperId) ? {...r,paperId:target.id} : r)
+      const assigned = new Set(state.tasks.filter(t => t.paperId === target.id).map(t => t.projectId))
+      state.candidates = state.candidates.filter(c =>
+        !sources.has(c.paperId) && (c.paperId !== target.id || !assigned.has(c.projectId)))
+      break
+    }
     case 'scan': {
       const { projectId } = command
       const target = project(projectId)

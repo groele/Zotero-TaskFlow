@@ -3,9 +3,9 @@
     "taskflow@groele.org": {
       "updates": [
         {
-          "version": "0.0.6",
-          "update_link": "https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.6/zotero-taskflow-0.0.6.xpi",
-          "update_hash": "sha512:c5bb78ad943db21a941582e60c68e19aba9df9f0fb8b5d635b2b70d40dc09d8eaa289ffce8590912ed47895319d165a008e995e5d49de3886569c584cfb99621",
+          "version": "0.0.8",
+          "update_link": "https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.8/zotero-taskflow-0.0.8.xpi",
+          "update_hash": "sha512:6f14949d8c8b009d89cef1f0812689ba2c1fece6f6303722a792f5bd7ed6d0e154c535c04e0a657fcb27f3c285b55f883879481dc07d0744aec73c81e1c69282",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",

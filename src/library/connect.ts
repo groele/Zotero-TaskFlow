@@ -1,3 +1,4 @@
+import { mergeResolver } from './replacements'
 import { collectionScanner } from './collection-scan'
 import type { Changes } from './collection-scan'
 import type { Library, State, Store, Project, ResultLink } from '../research/contract'
@@ -17,7 +18,7 @@ function taskIndex(state: State) {
     JSON.stringify([task.stage, task.title, task.due, names.get(task.projectId)])]))
 }
 
-export function connect(z: any, store: Store, onError?: (error: unknown) => void): Library {
+export function connect(z: any, store: Store, onError?: (error: unknown) => void, onConflict: (count:number)=>void = ()=>{}): Library {
   let current = store.snapshot()
   let papersById = new Map(current.papers.map(p => [p.id, p]))
   let attached = true
@@ -50,6 +51,8 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
 
   const {scan, clear} = collectionScanner(z,store,itemIDs,collectionIDs,()=>current,()=>attached,prepare)
 
+  const repair = mergeResolver(z,store,()=>current,()=>attached,onConflict)
+
   async function update(id: string, taskId?: string) {
     if (!attached) return
     const child = z.Items.get(Number(id))
@@ -66,7 +69,15 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
       return
     }
     const result = resultLink(child)
-    const old = current.results.find(r => r.id === ref(child))
+    let old = current.results.find(r => r.id === ref(child))
+    if (old && old.paperId !== result?.paperId) {
+      const source = lookup(z.Items, old.paperId)
+      if (!source || source.deleted) {
+        await reconcile(new Set([old.paperId]))
+        old = current.results.find(r => r.id === ref(child))
+        if (!attached || old && old.paperId !== result?.paperId) return
+      }
+    }
     if (old && old.paperId !== result?.paperId) {
       await store.dispatch({type:'history',results:[],removeIds:[old.id]})
     }
@@ -81,6 +92,8 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
   async function reconcile(ids: Set<string>) {
     if (!ids.size) return
     await prepare(ids)
+    await repair(ids)
+    if (!attached) return
     const known = new Map(current.papers.map(p => [p.id, p]))
     const history: ResultLink[] = []
     const remove = new Set<string>()
@@ -119,7 +132,12 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
         if (!result) continue
         resultIDs.set(child.id, result.id)
         const prior = recordsById.get(result.id)
-        if (prior && prior.paperId !== result.paperId) remove.add(result.id)
+        if (prior && prior.paperId !== result.paperId) {
+          // A conflicting merge must not silently detach the old task's result.
+          const parent = lookup(z.Items, prior.paperId)
+          if (!parent || parent.deleted) continue
+          remove.add(result.id)
+        }
         if (prior?.title === result.title && !remove.has(result.id)) continue
         if (result.kind === 'note' && isManaged(z, id, result.id)) continue
         history.push(result)
@@ -138,9 +156,9 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
   }
 
   async function refresh() {
-    await scan(current.projects)
     const ids = linked(current)
     await reconcile(ids)
+    await scan(current.projects)
     await write(ids)
   }
 
@@ -185,8 +203,8 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
       fullRefresh = false
       pending.clear()
       touches.clear()
-      await scan(work, changes)
       if (includeHistory) await reconcile(linked(current))
+      await scan(work, changes)
     })
   }
 
@@ -278,6 +296,13 @@ export function connect(z: any, store: Store, onError?: (error: unknown) => void
             if (taskPapers.has(parent)) affected.add(parent)
           }
           await update(String(id), focusId)
+        }
+      }
+      if (attached && removeResults.size) {
+        for (const row of current.results) {
+          if (!removeResults.has(row.id)) continue
+          const parent = lookup(z.Items, row.paperId)
+          if (!parent || parent.deleted) removeResults.delete(row.id)
         }
       }
       if (attached && removeResults.size) {

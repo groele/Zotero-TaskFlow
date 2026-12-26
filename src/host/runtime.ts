@@ -34,6 +34,14 @@ function launch(){
  let library:ReturnType<typeof connect>|undefined
  const warnings=new Set<(message:string)=>void>()
  let issue=''
+ let conflicts=0
+ function showConflicts(count:number){
+   const previous=conflicts
+   conflicts=count
+   if(count)notify(tr(`有 ${count} 篇合并文献待核对。请检查重复任务或未随文献移入的成果，原记录已保留。`,
+     `${count} merged sources need review. Check duplicate tasks or unmoved results. Original records are kept.`))
+   else if(previous)notify('')
+ }
  function notify(message:string){
    issue=message
    for(const handler of warnings)try{handler(message)}catch{warnings.delete(handler)}
@@ -81,6 +89,7 @@ function launch(){
    workspaceReady:view=>{void workspace.ready(view)},
    snapshot:()=>db().snapshot(),subscribe:listener=>db().subscribe(listener),
    async dispatch(cmd){
+     if(cmd.type==='relink')throw Error('Only verified native library relations can relink tasks')
      await db().dispatch(cmd)
      if(cmd.type==='layout')windowed=cmd.windowed
    },
@@ -88,7 +97,7 @@ function launch(){
    async refresh(){
      if(!library)throw Error(tr('文献服务暂不可用，请重新启动 Zotero。','Restart Zotero to reconnect the library.'))
      await library.refresh()
-     notify('')
+     if(!conflicts)notify('')
    },
    collections:()=>library?.collections()??[],
    open:(paperId,resultId)=>library?library.open(paperId,resultId):libraryError(),
@@ -162,7 +171,7 @@ function launch(){
     archive.start()
     windowed=!!opened.snapshot().settings.windowed
     try{
-      library=connect(Zotero,opened,libraryError)
+      library=connect(Zotero,opened,libraryError,showConflicts)
       try{cleaners.push(registerSection(Zotero,app,icon))}catch(e){log(e)}
     }catch(e){
       log(e);libraryError();return

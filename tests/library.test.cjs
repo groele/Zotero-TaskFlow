@@ -12,8 +12,8 @@ const {connect,serializePaper} = bundle('src/library/connect.ts')
 const {transition,emptyState} = bundle('src/research/domain.ts')
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
-function setup() {
-  let state = emptyState()
+function setup(initial = emptyState()) {
+  let state = initial
   const errors = [], calls = [], listeners = new Set(), prefs = new Map()
   const store = {
     snapshot:()=>state,
@@ -32,6 +32,12 @@ function setup() {
   let observer
   const notify = (event,type,ids) => observer?.notify(event,type,ids)
   const z = {
+    URI:{getLibraryURI:id=>id===1?'http://zotero.org/users/1':'http://zotero.org/groups/987'},
+    Relations:{replacedItemPredicate:'dc:replaces',getByPredicateAndObject:async(type,pred,uri)=>{
+      assert.equal(type,'item')
+      assert.equal(pred,'dc:replaces')
+      return items.filter(i=>[i.getRelations?.()?.[pred]].flat().includes(uri))
+    }},
     Libraries:{getAll:()=>[{libraryID:1,name:'Research'}]},
     Collections:{...table(collections),getByLibrary:()=>collections},Items:table(items),
     Notifier:{registerObserver(o){observer=o;return 2},unregisterObserver(id){assert.equal(id,2);observer=null}},
@@ -69,8 +75,9 @@ function setup() {
     collections.push(c)
     return c
   }
-  const lib=connect(z,store)
-  return {paper,collection,lib,notify,store,z,prefs,items,calls,errors,dispatch:store.dispatch,snapshot:store.snapshot}
+  const warnings=[]
+  const lib=connect(z,store,undefined,n=>warnings.push(n))
+  return {paper,collection,lib,warnings,notify,store,z,prefs,items,calls,errors,dispatch:store.dispatch,snapshot:store.snapshot}
 }
 
 test('initial pool, later additions, overlapping membership, project isolation, deletion and shutdown',async()=>{
@@ -455,5 +462,103 @@ test('a failing collection preserves its own candidates without starving a healt
   b.docs.push(paper('TWO',2))
   await assert.rejects(lib.refresh(),/linked collections/)
   assert.deepEqual(snapshot().candidates.map(c=>[c.paperId,c.fresh]),[['1:ONE',false],['1:TWO',true]])
+  await lib.dispose()
+})
+
+function replacePaper(master,old,library='users/1'){
+  old.deleted=true
+  master.getRelations=()=>({'dc:replaces':['http://zotero.org/'+library+'/items/'+old.key]})
+}
+
+test('a native merge preserves independent projects, active focus and result assignments across refresh and restore',async()=>{
+  const {paper,collection,lib,dispatch,snapshot,z,errors,items}=setup()
+  const old=paper('OLDENTRY',10), master=paper('NEWENTRY',11)
+  const c=collection('ONE',50,[old])
+  for(const name of ['Review','Experiment'])await dispatch({type:'project',name,collections:['1:ONE']})
+  await lib.refresh()
+  for(const p of snapshot().projects)await dispatch({type:'admit',projectId:p.id,paperIds:['1:OLDENTRY']})
+  const [active,other]=snapshot().tasks
+  await dispatch({type:'edit',id:other.id,changes:{stage:'deep',title:'My own task',steps:[{title:'Limits',done:true}]}})
+  await dispatch({type:'start',id:active.id})
+  const note=Object.assign(new z.Item('note'),{libraryID:1,parentID:old.id,text:'Original'})
+  await note.saveTx()
+  await tick()
+  const annotation={id:50,key:'ANNO',libraryID:1,isAnnotation:()=>true,topLevelItem:old,annotationText:'Sample'}
+  items.push(annotation)
+  await dispatch({type:'result',result:{id:'1:ANNO',title:'Sample',kind:'annotation',paperId:'1:OLDENTRY',createdAt:1}})
+  const before=snapshot()
+  replacePaper(master,old)
+  note.parentID=master.id
+  annotation.topLevelItem=master
+  c.docs.splice(0,1,master)
+  await lib.refresh()
+  const repaired=snapshot()
+  assert.deepEqual(repaired.focus,before.focus)
+  assert.deepEqual(repaired.tasks,before.tasks.map(x=>({...x,paperId:'1:NEWENTRY'})))
+  assert.deepEqual(repaired.results,before.results.map(x=>({...x,paperId:'1:NEWENTRY'})))
+  assert.equal(repaired.results.length,2)
+  assert.ok(repaired.results.every(x=>x.taskId===active.id))
+  assert.equal(repaired.candidates.length,0)
+  assert.deepEqual(errors,[])
+  await lib.refresh()
+  assert.deepEqual(snapshot(),repaired)
+  await lib.dispose()
+  for(const input of [before,repaired]){
+    const {lib,paper,collection,items,snapshot}=setup(JSON.parse(JSON.stringify(input)))
+    const target=paper('NEWENTRY',11)
+    target.getRelations=master.getRelations
+    collection('ONE',50,[target])
+    items.push({...annotation,topLevelItem:target},{...note,topLevelItem:target,isNote:()=>true,getNoteTitle:()=>note.text})
+    await lib.refresh()
+    assert.deepEqual(snapshot().tasks,repaired.tasks)
+    assert.deepEqual(snapshot().results,repaired.results)
+    assert.equal(snapshot().candidates.length,0)
+    await lib.dispose()
+  }
+})
+
+test('native relinking only trusts unique, live, same-library targets and never guesses from a DOI or a key',async()=>{
+  for(const scenario of ['different-library','other-user','two-targets','source-still-live','same-project','unmoved-result','missing-index']){
+    const {lib,paper,z,dispatch,snapshot,warnings}=setup()
+    const old=paper('OLD',1), master=paper('NEW',2)
+    await dispatch({type:'create',title:'Study',paper:serializePaper(old),projectId:''})
+    if(scenario==='same-project')await dispatch({type:'create',title:'Other',paper:serializePaper(master),projectId:''})
+    if(scenario==='unmoved-result'){
+      await dispatch({type:'result',result:{id:'1:ANNO',title:'Original',kind:'annotation',paperId:'1:OLD',createdAt:5}})
+    }
+    const before=snapshot()
+    replacePaper(master,old,scenario==='other-user'?'users/9':'users/1')
+    if(scenario==='different-library')master.libraryID=2
+    if(scenario==='two-targets')replacePaper(paper('SECOND',3),old)
+    if(scenario==='source-still-live')old.deleted=false
+    if(scenario==='missing-index')delete z.Relations
+    await lib.refresh()
+    assert.deepEqual(snapshot().tasks,before.tasks,scenario)
+    assert.deepEqual(snapshot().results,before.results,scenario)
+    assert.equal(snapshot().papers[0].missing===true,scenario!=='source-still-live',scenario)
+    assert.equal(warnings.at(-1),['two-targets','same-project','unmoved-result'].includes(scenario)?1:0,scenario)
+    await lib.dispose()
+  }
+})
+
+test('native merge notification may precede the collection refresh and the merged note keeps its assignment',async()=>{
+  const {lib,paper,notify,z,dispatch,snapshot}=setup()
+  const old=paper('X',1), master=paper('Y',2)
+  await dispatch({type:'create',title:'Study',paper:serializePaper(old),projectId:''})
+  const task=snapshot().tasks[0].id
+  await dispatch({type:'start',id:task})
+  await tick()
+  const note=Object.assign(new z.Item('note'),{libraryID:1,parentID:old.id,text:'Linked'})
+  await note.saveTx()
+  await tick()
+  assert.equal(snapshot().results[0].taskId,task)
+  replacePaper(master,old)
+  note.parentID=2
+  notify('modify','item',[note.id])
+  notify('trash','item',[1])
+  await tick()
+  assert.equal(snapshot().tasks[0].paperId,'1:Y')
+  assert.equal(snapshot().results[0].taskId,task)
+  assert.equal(snapshot().results[0].paperId,'1:Y')
   await lib.dispose()
 })

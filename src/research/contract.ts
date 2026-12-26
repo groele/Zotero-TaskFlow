@@ -23,6 +23,7 @@ export type Command =
  | {type:'project';id?:string;name:string;collections:string[]}
  | {type:'scan';projectId:string;papers:Paper[];initial:boolean;baselineIds?:string[];expectedCollections?:string[]}
  | {type:'paper';paper:Paper}
+ | {type:'relink';revision:number;sources:string[];target:Paper}
  | {type:'ignore'|'admit'|'restore';projectId:string;paperIds:string[];planned?:string}
  | {type:'schedule';items:{id:string;planned:string}[];planned:string}
  | {type:'todo';title:string;planned:string}

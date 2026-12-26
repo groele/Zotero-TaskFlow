@@ -27,6 +27,24 @@ export function isManaged(z: any, paperId: string, noteId: string): boolean {
   return readReceipt(z, paperId).note?.id === noteId
 }
 
+// A progress note can move with its parent during a native merge. Reuse only
+// our exact receipt and only when the note now belongs to the surviving item.
+// Never claim an inherited Zotero tag or overwrite an existing target receipt.
+export function adoptReceipt(z: any, sources: Set<string>, target: string) {
+  const dest = readReceipt(z, target)
+  if (dest.note || dest.creating) return
+  const moved = []
+  for (const source of sources) {
+    const old = readReceipt(z, source)
+    if (!old.note) continue
+    const note = lookup(z.Items, old.note.id)
+    if (note?.isNote?.() && !note.deleted && note.topLevelItem && ref(note.topLevelItem) === target) {
+      moved.push(old.note)
+    }
+  }
+  if (moved.length === 1) record(z, target, {...dest, note:moved[0]})
+}
+
 const labels = {
   todo: ['待阅读', 'To read'], skim: ['泛读', 'Skimming'], deep: ['精读', 'Deep reading'], done: ['已完成', 'Done'],
 }

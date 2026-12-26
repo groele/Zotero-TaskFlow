@@ -861,3 +861,36 @@ test('independent restore refuses changed data, verifies new generation, preserv
   assert.equal(s.snapshot().tasks.length,2)
   await s.close()
 })
+
+test('relink replaces conflicting candidate atomically, rolls back on failure, survives SQLite reload and verifies exports',async t=>{
+ const {env,faults}=fixture(t)
+ const s=await openStore(env)
+ const master={...paper,id:'1:TARGET'}
+ await s.dispatch(project)
+ const projectId=s.snapshot().projects[0].id
+ await s.dispatch({type:'create',title:'User title',paper,projectId})
+ await s.dispatch({type:'scan',projectId,papers:[master],initial:false})
+ const id=s.snapshot().tasks[0].id
+ await s.dispatch({type:'start',id})
+ await s.dispatch({type:'result',result})
+ await s.dispatch({type:'stop',id})
+ const state=s.snapshot()
+ const cmd={type:'relink',sources:[paper.id],target:master,revision:state.revision}
+ await assert.rejects(s.dispatch({...cmd,revision:0}),/已变更/)
+ await assert.rejects(s.dispatch({...cmd,target:other}))
+ faults.commit=true
+ await assert.rejects(s.dispatch(cmd),/write failed/)
+ faults.commit=false
+ assert.deepEqual(s.snapshot(),state)
+ assert.deepEqual((await s.capture()).state,state)
+ await s.dispatch(cmd)
+ const after=(await s.capture()).state
+ assert.deepEqual(after.tasks,[{...state.tasks[0],paperId:master.id}])
+ assert.deepEqual(after.sessions,state.sessions)
+ assert.deepEqual(after.results,[{...result,paperId:master.id,taskId:id}])
+ assert.deepEqual(after.candidates,[])
+ await s.close()
+ const reopened=await openStore(env)
+ assert.deepEqual(reopened.snapshot(),after)
+ await reopened.close()
+})
