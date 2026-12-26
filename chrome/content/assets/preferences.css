@@ -119,7 +119,7 @@
   white-space: normal;
   cursor: pointer;
 }
-#taskflow-research-settings :is(#tf-main, #tf-backup, #tf-restore):enabled {
+#taskflow-research-settings #tf-main:enabled {
   background: #2e62d4;
   border-color: #2e62d4;
   color: white;
@@ -128,7 +128,7 @@
   background: var(--tf-wash);
   border-color: var(--tf-accent);
 }
-#taskflow-research-settings :is(#tf-main, #tf-backup, #tf-restore):enabled:hover { background: #214da9; }
+#taskflow-research-settings #tf-main:enabled:hover { background: #214da9; }
 #taskflow-research-settings button:disabled { opacity: .56; cursor: default; }
 #taskflow-research-settings :is(button, summary, input):focus-visible {
   outline: 2px solid var(--tf-accent);
@@ -156,33 +156,132 @@
   font-size: 12px;
   color: var(--tf-muted);
 }
-#taskflow-research-settings .tf-archive {
-  border-block: 1px solid var(--tf-line);
-  margin-block: 16px;
+
+/* Independent storage settings · 16px content gutter / 24px child indent */
+#taskflow-research-settings #tf-archive {
+  --flow-accent: light-dark(#215dc8, #94baff);
+  --flow-line: color-mix(in srgb, currentColor 17%, transparent);
+  --flow-quiet: color-mix(in srgb, currentColor 73%, transparent);
+  --flow-tint: color-mix(in srgb, var(--flow-accent) 7%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding-block: 4px 6px;
+  font: 14px/1.5 system-ui, "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+}
+#taskflow-research-settings #tf-archive :is(.flow-block, .flow-single) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
   padding-block: 14px;
+  min-width: 0;
 }
-#taskflow-research-settings #tf-destination {
-  overflow-wrap: anywhere;
-  padding: 9px 12px;
-  background: var(--tf-wash);
-  color: inherit;
-  border-radius: 6px;
-}
-#taskflow-research-settings .tf-interval {
+#taskflow-research-settings #tf-archive .flow-block + .flow-block { border-block-start: 1px solid var(--flow-line); }
+#taskflow-research-settings #tf-archive .flow-block:last-child { padding-block-end: 2px; }
+#taskflow-research-settings #tf-archive :is(.flow-row, .flow-limits, .flow-field, .flow-heading, .flow-check, .flow-list) {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-inline-start: 24px;
+  flex-flow: row wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
 }
-#taskflow-research-settings .tf-interval label { align-items: center; cursor: default; }
-#taskflow-research-settings .tf-archive select {
+#taskflow-research-settings #tf-archive .flow-heading { justify-content: space-between; }
+#taskflow-research-settings #tf-archive :is(.flow-heading, .flow-location) > label {
   font: inherit;
+  font-weight: 600;
+  color: inherit;
+  margin: 0;
+}
+#taskflow-research-settings #tf-archive :is(.flow-desc, [data-flow-status], .flow-small) {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--flow-quiet);
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 0;
+}
+#taskflow-research-settings #tf-archive .flow-schedule > :is(.flow-check, checkbox) {
+  padding: 0;
+  margin: 0;
+  font: inherit;
+}
+#taskflow-research-settings #tf-archive .flow-schedule > :first-child { font-weight: 600; }
+#taskflow-research-settings #tf-archive .flow-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--flow-accent);
+}
+#taskflow-research-settings #tf-archive .flow-schedule > :is(.flow-limits, .flow-desc) {
+  margin-inline-start: 24px;
+  column-gap: 22px;
+}
+#taskflow-research-settings #tf-archive .flow-field > label { font: inherit; margin: 0; color: inherit; }
+#taskflow-research-settings #tf-archive :is(input:not([type="checkbox"]), select, .flow-location > p:not(.flow-desc), .flow-location > div[aria-labelledby]) {
+  box-sizing: border-box;
+  min-height: 33px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 5px 9px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--flow-line);
+  border-radius: 6px;
+  background-color: color-mix(in srgb, Canvas 80%, transparent);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+#taskflow-research-settings #tf-archive .flow-location > :is(input, [aria-labelledby]) {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  cursor: text;
+  user-select: text;
+}
+#taskflow-research-settings #tf-archive .flow-location > input::placeholder { color: inherit; opacity: 1; }
+#taskflow-research-settings #tf-archive .flow-field input[type="number"] { width: 74px; }
+#taskflow-research-settings #tf-archive .flow-list select {
+  background-image: none; flex: 1 1 190px; width: 0; appearance: auto; }
+#taskflow-research-settings #tf-archive .flow-single { padding-block: 4px; gap: 7px; }
+#taskflow-research-settings #tf-archive .flow-single button { justify-self: start; }
+#taskflow-research-settings #tf-archive button {
+  box-sizing: border-box;
+  appearance: none;
+  border: 1px solid var(--flow-line);
+  border-radius: 6px;
+  color: inherit;
+  background: color-mix(in srgb, Canvas 72%, transparent);
+  font: inherit;
+  padding: 4px 12px;
   min-height: 32px;
   max-width: 100%;
-  padding-inline: 7px;
-  border: 1px solid var(--tf-line);
-  border-radius: 6px;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
-#taskflow-research-settings #tf-history { width: 100%; margin-top: 7px; }
-#taskflow-research-settings #tf-archive-status { margin-top: 12px; color: var(--tf-accent); }
-#taskflow-research-settings #tf-archive-status[data-tone="error"] { color: var(--tf-error); }
+#taskflow-research-settings #tf-archive button:not([disabled]):hover { border-color: var(--flow-accent); background: var(--flow-tint); }
+#taskflow-research-settings #tf-archive button[data-flow-primary] { background: #225ec7; border-color: #225ec7; color: white; font-weight: 600; }
+#taskflow-research-settings #tf-archive button[data-flow-primary]:not([disabled]):hover { background: #174ba6; border-color: #174ba6; }
+#taskflow-research-settings #tf-archive :is(button, input, select, checkbox):focus-visible { outline: 2px solid var(--flow-accent); outline-offset: 2px; }
+#taskflow-research-settings #tf-archive :is(button, input, select, checkbox)[disabled] { opacity: .58; cursor: default; }
+#taskflow-research-settings #tf-archive [data-flow-status] {
+  background: var(--flow-tint);
+  border-inline-start: 3px solid var(--flow-accent);
+  border-radius: 4px;
+  padding: 8px 11px;
+  color: inherit;
+}
+#taskflow-research-settings #tf-archive [data-flow-status]:empty { display: none; }
+#taskflow-research-settings #tf-archive [data-flow-status]:is([data-error], [data-level="error"], [data-tone="error"], [data-l10n-id$="-failed"], [data-l10n-id$="-unavailable"]) {
+  border-color: light-dark(#be392e, #f89688);
+  background: color-mix(in srgb, #d34532 9%, transparent);
+}
+#taskflow-research-settings #tf-archive [hidden] { display: none; }
+@media (forced-colors: active) {
+  #taskflow-research-settings #tf-archive :is(button, input, select, [data-flow-status]) { border: 1px solid ButtonText; }
+}
+
+#taskflow-research-settings #tf-archive .flow-repair button { justify-self: start; }

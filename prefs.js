@@ -1,1 +1,1 @@
-// Zotero TaskFlow 0.0.5 — Backup location and schedule are local to the Zotero profile.
+// Zotero TaskFlow 0.0.6 — Backup location and schedule are local to the Zotero profile.

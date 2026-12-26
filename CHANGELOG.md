@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.6 - 2026-12-26
+
+- 统一备份位置、自动备份和恢复操作。校验通过后方可恢复，保留已有工作目录。
+
 ## 0.0.5 - 2026-12-26
 
 - Add independent, verified profile backups, automatic retention and guarded restore at startup. Keep original workspace files and the local recovery path intact.

@@ -65,7 +65,7 @@
       ensure(z.isWin ? winPath.test(dir) : /^\/[^/]/.test(dir), "Absolute local folder required");
       const parts = dir.slice(z.isWin ? 3 : 1).replace(/[\\/]+$/, "").split(/[\\/]/);
       parts.forEach(checkPart);
-      ensure(!parts.some((p) => /^(?:windows|program files(?: \(x86\))?|storage|snapshots|p-[a-f0-9]{8,32}|(?:meta|bridge|ref|task)flow)$/i.test(p)));
+      ensure(!parts.some((p) => /^(?:windows|program files(?: \(x86\))?|storage|snapshots|p-[a-f0-9]{8,32}|(?:meta|bridge|ref|task|atlas|mind)flow)$/i.test(p)));
       const canonical = path.normalize(dir);
       for (const test of [dir, canonical]) {
         const dst = compare(test) + "/";
@@ -146,7 +146,7 @@
     async function list(root) {
       return ids((await folders(root)).snapshots);
     }
-    async function inspect(dir, profile, id) {
+    async function metadata(dir, profile, id) {
       ensure(validId.test(id));
       await inspectTree(dir);
       const meta = join(dir, "manifest.json");
@@ -154,6 +154,10 @@
       const m = JSON.parse(await io.readUTF8(meta));
       ensure(own(m, ["format", "schema", "plugin", "addonId", "pluginVersion", "profile", "snapshot", "createdAt", "kind", "files"]));
       ensure(m.format === format && m.schema === 1 && m.plugin === plugin && m.addonId === addonId && m.profile === profile && m.snapshot === id && Array.isArray(m.files) && ["auto", "manual", "pre-restore"].includes(m.kind) && typeof m.pluginVersion === "string" && typeof m.createdAt === "string" && new Date(m.createdAt).toISOString() === m.createdAt);
+      return m;
+    }
+    async function inspect(dir, profile, id) {
+      const m = await metadata(dir, profile, id);
       relatives(m.files.map((f) => f.path));
       const data = {};
       let total = 0;
@@ -203,18 +207,25 @@
     }
     async function rotate(snapshots, profile, keep) {
       const valid = [];
+      if ((await ids(snapshots)).length <= keep) return;
       for (const id of await ids(snapshots)) {
         const dir = join(snapshots, id);
         let parsed;
         try {
-          parsed = await inspect(dir, profile, id);
+          parsed = await metadata(dir, profile, id);
         } catch {
           continue;
         }
-        if (parsed.m.kind === "auto") valid.push({ dir, m: parsed.m });
+        if (parsed.kind === "auto")
+          valid.push({ dir, m: parsed });
       }
       valid.sort((a, b) => b.m.createdAt.localeCompare(a.m.createdAt));
-      for (const item of valid.slice(keep)) await prune(item.dir, item.m);
+      let verified = 0;
+      for (const item of valid) {
+        const checked = await inspect(item.dir, profile, item.m.snapshot).catch(() => void 0);
+        if (checked?.m.kind === "auto" && ++verified > keep)
+          await prune(item.dir, checked.m);
+      }
     }
     async function write2(root, files, kind, keep) {
       ensure(Number.isInteger(keep) && keep >= 1 && keep <= 1e3);
@@ -235,10 +246,16 @@
       await io.makeDirectory(snapshots, { createAncestors: true, ignoreExisting: true, permissions: 448 });
       await inspectTree(snapshots);
       if (kind === "auto") {
-        const [recent] = await ids(snapshots);
-        if (recent) {
-          const latest = await inspect(join(snapshots, recent), profile, recent).catch(() => void 0);
-          if (latest && JSON.stringify(latest.m.files) === JSON.stringify(signatures)) return join(snapshots, recent);
+        let newest;
+        for (const id2 of await ids(snapshots)) {
+          if (newest && newest.snapshot.slice(0, 15) !== id2.slice(0, 15)) break;
+          const m = await metadata(join(snapshots, id2), profile, id2).catch(() => void 0);
+          if (m && m.kind !== "pre-restore" && (!newest || newest.createdAt < m.createdAt)) newest = m;
+        }
+        if (newest && JSON.stringify(newest.files) === JSON.stringify(signatures)) {
+          const dir2 = join(snapshots, newest.snapshot);
+          const verified = await inspect(dir2, profile, newest.snapshot).catch(() => void 0);
+          if (verified && JSON.stringify(verified.m.files) === JSON.stringify(signatures)) return dir2;
         }
       }
       const createdAt = (/* @__PURE__ */ new Date()).toISOString();
@@ -1712,13 +1729,15 @@
       return {
         root: typeof p.root === "string" ? p.root : "",
         auto: p.auto !== false,
-        hours: [6, 12, 24].includes(p.hours) ? p.hours : 24,
-        keep: [7, 11, 30].includes(p.keep) ? p.keep : 11
+        hours: Number.isInteger(p.hours) && p.hours >= 1 && p.hours <= 168 ? p.hours : 24,
+        keep: Number.isInteger(p.keep) && p.keep >= 2 && p.keep <= 100 ? p.keep : 11
       };
     };
     const payload = (b) => ({ "backup.json": JSON.stringify(b, null, 2) + "\n" });
     async function configure(p) {
       check(!get("pending"));
+      check(Number.isInteger(p.hours) && p.hours >= 1 && p.hours <= 168);
+      check(Number.isInteger(p.keep) && p.keep >= 2 && p.keep <= 100);
       const old = settings();
       if (p.root !== old.root) await core.validateRoot(p.root);
       set("policy", JSON.stringify(p));

@@ -34,13 +34,15 @@ export function archives(host: BackupOptions['host'], version: string, db: () =>
     return {
       root: typeof p.root === 'string' ? p.root : '',
       auto: p.auto !== false,
-      hours: [6,12,24].includes(p.hours) ? p.hours : 24,
-      keep: [7,11,30].includes(p.keep) ? p.keep : 11
+      hours: Number.isInteger(p.hours) && p.hours >= 1 && p.hours <= 168 ? p.hours : 24,
+      keep: Number.isInteger(p.keep) && p.keep >= 2 && p.keep <= 100 ? p.keep : 11
     }
   }
   const payload = (b:LocalBackup) => ({'backup.json': JSON.stringify(b,null,2) + '\n'})
   async function configure(p:Policy) {
     check(!get('pending'))
+    check(Number.isInteger(p.hours) && p.hours >= 1 && p.hours <= 168)
+    check(Number.isInteger(p.keep) && p.keep >= 2 && p.keep <= 100)
     const old = settings()
     if (p.root !== old.root) await core.validateRoot(p.root)
     set('policy',JSON.stringify(p))
