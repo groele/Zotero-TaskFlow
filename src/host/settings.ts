@@ -1,3 +1,4 @@
+import { bindSettingsTabs } from './settings-tabs.js';
 import { mountArchive } from './archive-controls'
 import type { ArchiveService } from './archives'
 import type { State, WorkbenchAPI } from '../research/contract'
@@ -27,6 +28,7 @@ async function init(w: SettingsWindow) {
   const controller = new w.AbortController()
   const { signal } = controller
   instances.set(root, controller)
+  bindSettingsTabs(root, signal)
   const node = (id: string) => doc.getElementById('tf-' + id) as HTMLElement
   const input = (id: string) => node(id) as HTMLInputElement
   const panel = node('data-panel') as HTMLDetailsElement
@@ -128,6 +130,7 @@ async function init(w: SettingsWindow) {
     failed = app.unavailable()
     if (!failed) watch()
     else {
+      doc.getElementById('taskflow-settings-tab-2')?.click()
       panel.open = true
       report('unavailable', 'error')
     }

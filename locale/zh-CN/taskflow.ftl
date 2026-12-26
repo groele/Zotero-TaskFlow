@@ -75,3 +75,7 @@ taskflow-flow-recovery = 校验后可安排下次启动时恢复。请先结束�
 taskflow-flow-selection = 请先校验所选备份。
 taskflow-flow-empty-list = 暂无备份记录
 taskflow-archive-range = 检查间隔为 1–168 小时，保留份数为 2–100。
+
+taskflow-settings-tab-0 = 同步设置
+taskflow-settings-tab-1 = 工作区
+taskflow-settings-tab-2 = 存储维护

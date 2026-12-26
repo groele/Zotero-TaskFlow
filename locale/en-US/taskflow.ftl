@@ -75,3 +75,7 @@ taskflow-flow-recovery = Verify first and stop the timer before scheduling recov
 taskflow-flow-selection = Verify the selected backup first.
 taskflow-flow-empty-list = No backups yet
 taskflow-archive-range = Set an interval of 1–168 hours and keep 2–100 copies.
+
+taskflow-settings-tab-0 = Sync
+taskflow-settings-tab-1 = Workspace
+taskflow-settings-tab-2 = Storage

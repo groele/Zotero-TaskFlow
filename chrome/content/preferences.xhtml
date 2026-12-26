@@ -7,96 +7,108 @@
     <html:p role="alert" data-l10n-id="taskflow-sync-error"></html:p>
     <html:button type="button" id="tf-retry" disabled="disabled" data-l10n-id="taskflow-retry"></html:button>
   </html:div>
-  <html:details class="todolist-pref-card" open="open">
-    <html:summary class="todolist-card-header">
-      <html:span data-l10n-id="taskflow-sync"></html:span>
-      <html:span id="tf-sync-state" class="tf-badge" hidden="hidden"></html:span>
-    </html:summary>
-    <html:p data-l10n-id="taskflow-sync-help"></html:p>
-    <html:label>
-      <html:input type="checkbox" id="tf-notes" aria-describedby="tf-notes-help" disabled="disabled"/>
-      <html:span data-l10n-id="taskflow-notes"></html:span>
-    </html:label>
-    <html:p id="tf-notes-help" class="tf-subordinate" data-l10n-id="taskflow-notes-help"></html:p>
-    <html:label>
-      <html:input type="checkbox" id="tf-tags" aria-describedby="tf-tags-help" disabled="disabled"/>
-      <html:span data-l10n-id="taskflow-tags"></html:span>
-    </html:label>
-    <html:p id="tf-tags-help" class="tf-subordinate" data-l10n-id="taskflow-tags-help"></html:p>
-    <html:div class="tf-actions">
-      <html:button type="button" id="tf-reset" data-l10n-id="taskflow-reset" disabled="disabled"></html:button>
-    </html:div>
-  </html:details>
-  <html:details class="todolist-pref-card" id="tf-data-panel">
-    <html:summary class="todolist-card-header">
-      <html:span data-l10n-id="taskflow-data"></html:span>
-      <html:span id="tf-data-state" class="tf-badge" data-l10n-id="taskflow-loading"></html:span>
-    </html:summary>
-    <html:div class="flow-storage" id="tf-archive" data-flow-storage="TaskFlow">
-        <html:p class="flow-desc" data-l10n-id="taskflow-data-help"></html:p>
-        <html:div class="flow-block flow-location">
-          <html:label id="tf-destination-label" for="tf-destination" data-l10n-id="taskflow-location"></html:label>
-          <html:p id="tf-destination" aria-labelledby="tf-destination-label" dir="auto"></html:p>
-          <html:div class="flow-row">
-            <html:button type="button" id="tf-choose" data-l10n-id="taskflow-choose"></html:button>
-            <html:button type="button" id="tf-default" data-l10n-id="taskflow-default"></html:button>
-            <html:button type="button" id="tf-reveal" data-l10n-id="taskflow-reveal"></html:button>
-          </html:div>
-          <html:p class="flow-desc" data-l10n-id="taskflow-flow-safety"></html:p>
-        </html:div>
-        <html:div class="flow-block flow-schedule">
-          <html:label class="flow-check"><html:input type="checkbox" id="tf-auto"/><html:span data-l10n-id="taskflow-auto"></html:span></html:label>
-          <html:div class="flow-limits">
-            <html:div class="flow-field">
-              <html:label id="tf-hours-label" for="tf-hours" data-l10n-id="taskflow-period"></html:label>
-              <html:input id="tf-hours" aria-labelledby="tf-hours-label" type="number" step="1" min="1" max="168"/>
-            </html:div>
-            <html:div class="flow-field">
-              <html:label id="tf-keep-label" for="tf-keep" data-l10n-id="taskflow-keep"></html:label>
-              <html:input id="tf-keep" aria-labelledby="tf-keep-label" type="number" step="1" min="2" max="100"/>
-            </html:div>
-          </html:div>
-          <html:p class="flow-desc" data-l10n-id="taskflow-flow-policy"></html:p>
-
-        </html:div>
-        <html:div class="flow-block flow-history">
-          <html:div class="flow-heading">
-            <html:label id="tf-history-label" for="tf-history" data-l10n-id="taskflow-history"></html:label>
-            <html:button type="button" id="tf-backup" data-flow-primary="true" data-l10n-id="taskflow-backup" disabled="disabled"></html:button>
-          </html:div>
-          <html:div class="flow-list">
-            <html:select id="tf-history" aria-labelledby="tf-history-label"></html:select>
-            <html:button type="button" id="tf-refresh" data-l10n-id="taskflow-refresh"></html:button>
-          </html:div>
-          <html:div class="flow-row">
-            <html:button type="button" id="tf-verify" data-l10n-id="taskflow-verify"></html:button>
-            <html:button type="button" id="tf-apply" data-l10n-id="taskflow-apply"></html:button>
-            <html:button type="button" id="tf-cancel" data-l10n-id="taskflow-cancel" hidden="hidden"></html:button>
-          </html:div>
-          <html:p class="flow-desc" data-l10n-id="taskflow-flow-recovery"></html:p>
-
-          <html:p id="tf-archive-status" data-flow-status="true" role="status" aria-live="polite"></html:p>
-        </html:div>
-        <html:div class="flow-block flow-repair">
-          <html:p class="flow-desc" id="tf-recovery-help" data-l10n-id="taskflow-recovery-help"></html:p>
-          <html:button type="button" id="tf-restore" data-l10n-id="taskflow-restore" aria-describedby="tf-recovery-help" disabled="disabled"></html:button>
-        </html:div>
+  <html:nav class="flow-tabs" role="tablist">
+    <html:button type="button" id="taskflow-settings-tab-0" role="tab" aria-selected="true" tabindex="0" aria-controls="taskflow-settings-tab-0-panel" data-l10n-id="taskflow-settings-tab-0"></html:button>
+    <html:button type="button" id="taskflow-settings-tab-1" role="tab" aria-selected="false" tabindex="-1" aria-controls="taskflow-settings-tab-1-panel" data-l10n-id="taskflow-settings-tab-1"></html:button>
+    <html:button type="button" id="taskflow-settings-tab-2" role="tab" aria-selected="false" tabindex="-1" aria-controls="taskflow-settings-tab-2-panel" data-l10n-id="taskflow-settings-tab-2"></html:button>
+  </html:nav>
+  <html:section class="flow-panel" role="tabpanel" id="taskflow-settings-tab-0-panel" aria-labelledby="taskflow-settings-tab-0">
+    <html:details class="todolist-pref-card" open="open">
+      <html:summary class="todolist-card-header">
+        <html:span data-l10n-id="taskflow-sync"></html:span>
+        <html:span id="tf-sync-state" class="tf-badge" hidden="hidden"></html:span>
+      </html:summary>
+      <html:p data-l10n-id="taskflow-sync-help"></html:p>
+      <html:label>
+        <html:input type="checkbox" id="tf-notes" aria-describedby="tf-notes-help" disabled="disabled"/>
+        <html:span data-l10n-id="taskflow-notes"></html:span>
+      </html:label>
+      <html:p id="tf-notes-help" class="tf-subordinate" data-l10n-id="taskflow-notes-help"></html:p>
+      <html:label>
+        <html:input type="checkbox" id="tf-tags" aria-describedby="tf-tags-help" disabled="disabled"/>
+        <html:span data-l10n-id="taskflow-tags"></html:span>
+      </html:label>
+      <html:p id="tf-tags-help" class="tf-subordinate" data-l10n-id="taskflow-tags-help"></html:p>
+      <html:div class="tf-actions">
+        <html:button type="button" id="tf-reset" data-l10n-id="taskflow-reset" disabled="disabled"></html:button>
       </html:div>
     </html:details>
-  <html:details class="todolist-pref-card">
-    <html:summary class="todolist-card-header">
-      <html:span data-l10n-id="taskflow-workspace"></html:span>
-    </html:summary>
-    <html:p data-l10n-id="taskflow-shortcut"></html:p>
-    <html:label>
-      <html:input type="checkbox" id="tf-windowed" disabled="disabled"/>
-      <html:span data-l10n-id="taskflow-windowed"></html:span>
-    </html:label>
-    <html:div class="tf-actions">
-      <html:button type="button" id="tf-main" data-l10n-id="taskflow-today" disabled="disabled"></html:button>
-      <html:button type="button" id="tf-companion" data-l10n-id="taskflow-companion" disabled="disabled"></html:button>
-    </html:div>
-  </html:details>
+  </html:section>
+  <html:section class="flow-panel" role="tabpanel" id="taskflow-settings-tab-1-panel" aria-labelledby="taskflow-settings-tab-1" hidden="hidden">
+    <html:details class="todolist-pref-card">
+      <html:summary class="todolist-card-header">
+        <html:span data-l10n-id="taskflow-workspace"></html:span>
+      </html:summary>
+      <html:p data-l10n-id="taskflow-shortcut"></html:p>
+      <html:label>
+        <html:input type="checkbox" id="tf-windowed" disabled="disabled"/>
+        <html:span data-l10n-id="taskflow-windowed"></html:span>
+      </html:label>
+      <html:div class="tf-actions">
+        <html:button type="button" id="tf-main" data-l10n-id="taskflow-today" disabled="disabled"></html:button>
+        <html:button type="button" id="tf-companion" data-l10n-id="taskflow-companion" disabled="disabled"></html:button>
+      </html:div>
+    </html:details>
+  </html:section>
+  <html:section class="flow-panel" role="tabpanel" id="taskflow-settings-tab-2-panel" aria-labelledby="taskflow-settings-tab-2" hidden="hidden">
+    <html:details class="todolist-pref-card" id="tf-data-panel">
+      <html:summary class="todolist-card-header">
+        <html:span data-l10n-id="taskflow-data"></html:span>
+        <html:span id="tf-data-state" class="tf-badge" data-l10n-id="taskflow-loading"></html:span>
+      </html:summary>
+      <html:div class="flow-storage" id="tf-archive" data-flow-storage="TaskFlow">
+          <html:p class="flow-desc" data-l10n-id="taskflow-data-help"></html:p>
+          <html:div class="flow-block flow-location">
+            <html:label id="tf-destination-label" for="tf-destination" data-l10n-id="taskflow-location"></html:label>
+            <html:p id="tf-destination" aria-labelledby="tf-destination-label" dir="auto"></html:p>
+            <html:div class="flow-row">
+              <html:button type="button" id="tf-choose" data-l10n-id="taskflow-choose"></html:button>
+              <html:button type="button" id="tf-default" data-l10n-id="taskflow-default"></html:button>
+              <html:button type="button" id="tf-reveal" data-l10n-id="taskflow-reveal"></html:button>
+            </html:div>
+            <html:p class="flow-desc" data-l10n-id="taskflow-flow-safety"></html:p>
+          </html:div>
+          <html:div class="flow-block flow-schedule">
+            <html:label class="flow-check"><html:input type="checkbox" id="tf-auto"/><html:span data-l10n-id="taskflow-auto"></html:span></html:label>
+            <html:div class="flow-limits">
+              <html:div class="flow-field">
+                <html:label id="tf-hours-label" for="tf-hours" data-l10n-id="taskflow-period"></html:label>
+                <html:input id="tf-hours" aria-labelledby="tf-hours-label" type="number" step="1" min="1" max="168"/>
+              </html:div>
+              <html:div class="flow-field">
+                <html:label id="tf-keep-label" for="tf-keep" data-l10n-id="taskflow-keep"></html:label>
+                <html:input id="tf-keep" aria-labelledby="tf-keep-label" type="number" step="1" min="2" max="100"/>
+              </html:div>
+            </html:div>
+            <html:p class="flow-desc" data-l10n-id="taskflow-flow-policy"></html:p>
+
+          </html:div>
+          <html:div class="flow-block flow-history">
+            <html:div class="flow-heading">
+              <html:label id="tf-history-label" for="tf-history" data-l10n-id="taskflow-history"></html:label>
+              <html:button type="button" id="tf-backup" data-flow-primary="true" data-l10n-id="taskflow-backup" disabled="disabled"></html:button>
+            </html:div>
+            <html:div class="flow-list">
+              <html:select id="tf-history" aria-labelledby="tf-history-label"></html:select>
+              <html:button type="button" id="tf-refresh" data-l10n-id="taskflow-refresh"></html:button>
+            </html:div>
+            <html:div class="flow-row">
+              <html:button type="button" id="tf-verify" data-l10n-id="taskflow-verify"></html:button>
+              <html:button type="button" id="tf-apply" data-l10n-id="taskflow-apply"></html:button>
+              <html:button type="button" id="tf-cancel" data-l10n-id="taskflow-cancel" hidden="hidden"></html:button>
+            </html:div>
+            <html:p class="flow-desc" data-l10n-id="taskflow-flow-recovery"></html:p>
+
+            <html:p id="tf-archive-status" data-flow-status="true" role="status" aria-live="polite"></html:p>
+          </html:div>
+          <html:div class="flow-block flow-repair">
+            <html:p class="flow-desc" id="tf-recovery-help" data-l10n-id="taskflow-recovery-help"></html:p>
+            <html:button type="button" id="tf-restore" data-l10n-id="taskflow-restore" aria-describedby="tf-recovery-help" disabled="disabled"></html:button>
+          </html:div>
+        </html:div>
+      </html:details>
+  </html:section>
+
   <html:p id="tf-status" class="tf-message" role="status" aria-live="polite" aria-atomic="true" hidden="hidden"></html:p>
   <html:span id="tf-build" data-l10n-id="taskflow-build"></html:span>
 </vbox>

@@ -1,6 +1,6 @@
-# Zotero TaskFlow 0.0.8
+# Zotero TaskFlow 0.0.9
 
-[下载 Zotero TaskFlow 0.0.8](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.8/zotero-taskflow-0.0.8.xpi)
+[下载 Zotero TaskFlow 0.0.9](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.9/zotero-taskflow-0.0.9.xpi)
 
 点击工具栏左侧的蓝紫色对勾或按 Ctrl+Alt+T 打开工作台。默认在 Zotero 标签页中打开。右上角的「独立窗口」和「移回标签页」可以来回切换，保留当前页面、搜索和专注计时。重复打开会回到已打开的工作台。伴读窗口保持独立。
 
