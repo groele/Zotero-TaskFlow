@@ -1,8 +1,8 @@
-# Zotero TaskFlow 0.0.9
+# Zotero TaskFlow 0.0.10
 
 After a native merge, refresh TaskFlow to reconnect tasks. Only a unique same-library replacement with matching notes and annotations qualifies. The original task, project progress and focus history are preserved. Conflicts stay untouched for review. No DOI or title matching is used.
 
-[Download Zotero TaskFlow 0.0.9](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.9/zotero-taskflow-0.0.9.xpi)
+[Download Zotero TaskFlow 0.0.10](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.10/zotero-taskflow-0.0.10.xpi)
 
 The toolbar and Ctrl+Alt+T open or select the workspace. It starts in a Zotero tab by default. Use Open in window or Move to tab at the top right to switch while keeping the current view, search and focus timer. TaskFlow remembers the last choice. To set the next launch mode, open Workspace and companion in the TaskFlow preferences. The companion stays independent.
 

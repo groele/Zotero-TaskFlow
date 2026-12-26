@@ -112,7 +112,13 @@
   }
 
   // src/backup/snapshots.ts
-  var validId = /^\d{8}T\d{6}Z-[a-f0-9]{16}$/;
+  var legacyId = /^\d{8}T\d{6}Z-[a-f0-9]{16}$/;
+  var flatId = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(手动备份|自动备份|恢复前备份)(?:_[a-f0-9]{16})?$/;
+  var labels = { manual: "手动备份", auto: "自动备份", "pre-restore": "恢复前备份" };
+  function localName(createdAt, offset, kind) {
+    const local = new Date(Date.parse(createdAt) + offset * 6e4);
+    return local.toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-") + "_" + labels[kind];
+  }
   var format = "zotero-flow-snapshot";
   var limit = 128 * 1024 * 1024;
   var own = (value, keys2) => Object.keys(value).length === keys2.length && keys2.every((key) => Object.hasOwn(value, key));
@@ -131,49 +137,50 @@
     const locations = backupPaths(options);
     const { directory, validateRoot, direct, inspectTree, digest } = locations;
     const join = (...names) => path.join(...names);
-    const child = (dir, name) => join(dir, "data", ...name.split("/"));
+    const child = (dir, name, schema) => schema === 1 ? join(dir, "data", ...name.split("/")) : join(dir, name.replaceAll("/", "+"));
+    const legacy = (base2, profile) => join(base2, "backups", profile, "snapshots");
+    const locate = (base2, profile, id) => join(legacyId.test(id) ? legacy(base2, profile) : base2, id);
     const folders = async (root) => {
       const profile = await locations.profile();
-      const snapshots = join(directory(await locations.resolve(root)), "backups", profile, "snapshots");
+      const snapshots = directory(await locations.resolve(root));
       await inspectTree(snapshots);
       return { snapshots, profile };
     };
-    async function ids(snapshots) {
-      if (!await io.exists(snapshots)) return [];
-      const children = await io.getChildren(snapshots);
-      return children.map((file) => path.filename(file)).filter((id) => validId.test(id)).sort().reverse();
+    async function ids(base2, pattern) {
+      await inspectTree(base2);
+      if (!await io.exists(base2)) return [];
+      const children = await io.getChildren(base2);
+      return children.map((file) => path.filename(file)).filter((id) => pattern.test(id));
     }
     async function list(root) {
       const { snapshots, profile } = await folders(root);
-      const result = await ids(snapshots);
-      for (let i = 0; i < result.length; ) {
-        let end = i + 1;
-        while (end < result.length && result[i].slice(0, 15) === result[end].slice(0, 15)) end++;
-        if (end > i + 1) {
-          const seconds = [];
-          for (let j = i; j < end; j++) {
-            const id = result[j];
-            const record2 = await metadata(join(snapshots, id), profile, id).catch(() => void 0);
-            seconds.push({ id, time: record2?.createdAt || "" });
-          }
-          seconds.sort((a, b) => b.time.localeCompare(a.time));
-          seconds.forEach((entry, k) => {
-            result[i + k] = entry.id;
-          });
-        }
-        i = end;
+      const rows = [];
+      for (const id of await ids(snapshots, flatId)) {
+        const m = await metadata(join(snapshots, id), profile, id).catch(() => void 0);
+        if (m) rows.push({ id, time: m.createdAt });
       }
-      return result;
+      for (const id of await ids(legacy(snapshots, profile), legacyId)) {
+        const m = await metadata(locate(snapshots, profile, id), profile, id).catch(() => void 0);
+        rows.push({ id, time: m?.createdAt ?? "" });
+      }
+      return rows.sort((a, b) => b.time.localeCompare(a.time) || b.id.localeCompare(a.id)).map((row) => row.id);
     }
     async function metadata(dir, profile, id) {
-      ensure(validId.test(id));
+      ensure(typeof id === "string" && (legacyId.test(id) || flatId.test(id)));
       await inspectTree(dir);
       const meta = join(dir, "manifest.json");
       ensure((await direct(meta, "regular")).size <= 512 * 1024);
       const m = JSON.parse(await io.readUTF8(meta));
-      ensure(own(m, ["format", "schema", "plugin", "addonId", "pluginVersion", "profile", "snapshot", "createdAt", "kind", "files"]));
-      ensure(m.format === format && m.schema === 1 && m.plugin === plugin && m.addonId === addonId && m.profile === profile && m.snapshot === id && Array.isArray(m.files) && ["auto", "manual", "pre-restore"].includes(m.kind) && typeof m.pluginVersion === "string" && typeof m.createdAt === "string" && new Date(m.createdAt).toISOString() === m.createdAt);
-      ensure(m.createdAt.slice(0, 19).replace(/[-:]/g, "") === id.slice(0, 15));
+      ensure(own(m, [...legacyId.test(id) ? [] : ["utcOffset"], "format", "schema", "plugin", "addonId", "pluginVersion", "profile", "snapshot", "createdAt", "kind", "files"]));
+      ensure(m.format === format && m.schema === (legacyId.test(id) ? 1 : 2) && m.plugin === plugin && m.addonId === addonId && m.profile === profile && m.snapshot === id && Array.isArray(m.files) && ["auto", "manual", "pre-restore"].includes(m.kind) && typeof m.pluginVersion === "string" && typeof m.createdAt === "string" && new Date(m.createdAt).toISOString() === m.createdAt);
+      if (m.schema === 1) {
+        ensure(m.createdAt.slice(0, 19).replace(/[-:]/g, "") === id.slice(0, 15));
+      } else {
+        const offset = m.utcOffset;
+        ensure(typeof offset === "number" && Number.isInteger(offset) && Math.abs(offset) <= 840);
+        ensure(id.replace(/_[a-f0-9]{16}$/, "") === localName(m.createdAt, offset, m.kind));
+        ensure(m.files.every((f) => f.path.toLowerCase() !== "manifest.json"));
+      }
       relatives(m.files.map((f) => f.path));
       let total = 0;
       for (const f of m.files) {
@@ -189,7 +196,7 @@
       await inventory(dir, m);
       const data = {};
       for (const f of m.files) {
-        const file = child(dir, f.path);
+        const file = child(dir, f.path, m.schema);
         await inspectTree(path.parent(file));
         ensure((await direct(file, "regular")).size === f.bytes);
         const text = await io.readUTF8(file);
@@ -201,15 +208,15 @@
       return { data, m };
     }
     async function read(root, id) {
-      ensure(validId.test(id));
+      ensure(typeof id === "string" && (legacyId.test(id) || flatId.test(id)));
       const { snapshots, profile } = await folders(root);
-      return (await inspect(join(snapshots, id), profile, id)).data;
+      return (await inspect(locate(snapshots, profile, id), profile, id)).data;
     }
     async function inventory(dir, m) {
       const dirs = /* @__PURE__ */ new Set([dir]);
       const files = [join(dir, "manifest.json")];
       for (const f of m.files) {
-        const name = child(dir, f.path);
+        const name = child(dir, f.path, m.schema);
         files.push(name);
         let d = path.parent(name);
         while (d !== dir) {
@@ -239,7 +246,7 @@
     }
     async function rotate(snapshots, profile, keep) {
       const valid = [];
-      const existing = await ids(snapshots);
+      const existing = await ids(snapshots, flatId);
       if (existing.length <= keep) return;
       for (const id of existing) {
         const dir = join(snapshots, id);
@@ -263,6 +270,7 @@
     async function write2(root, files, kind, keep) {
       ensure(Number.isInteger(keep) && keep >= 1 && keep <= 1e3);
       const names = Object.keys(files).sort();
+      ensure(names.every((name) => name.toLowerCase() !== "manifest.json"));
       relatives(names);
       const signatures = [];
       let total = 0;
@@ -280,8 +288,7 @@
       await inspectTree(snapshots);
       if (kind === "auto") {
         let newest;
-        for (const id2 of await ids(snapshots)) {
-          if (newest && newest.snapshot.slice(0, 15) !== id2.slice(0, 15)) break;
+        for (const id2 of await ids(snapshots, flatId)) {
           const m = await metadata(join(snapshots, id2), profile, id2).catch(() => void 0);
           if (m && m.kind !== "pre-restore" && (!newest || newest.createdAt < m.createdAt)) newest = m;
         }
@@ -292,12 +299,15 @@
         }
       }
       const createdAt = (/* @__PURE__ */ new Date()).toISOString();
-      const id = createdAt.slice(0, 19).replace(/[-:]/g, "") + "Z-" + locations.nonce();
-      const dir = join(snapshots, ".pending-" + id);
+      const utcOffset = -new Date(createdAt).getTimezoneOffset();
+      const label = localName(createdAt, utcOffset, kind);
+      const id = await io.exists(join(snapshots, label)) ? label + "_" + locations.nonce() : label;
+      const dir = join(snapshots, ".pending-" + locations.nonce());
       const dest = join(snapshots, id);
       const manifest = {
         format,
-        schema: 1,
+        schema: 2,
+        utcOffset,
         plugin,
         addonId,
         pluginVersion: version2,
@@ -309,7 +319,7 @@
       };
       await io.makeDirectory(dir, { ignoreExisting: false, permissions: 448 });
       for (const name of names) {
-        const file = child(dir, name);
+        const file = child(dir, name, 2);
         await io.makeDirectory(path.parent(file), { createAncestors: true, ignoreExisting: true, permissions: 448 });
         await io.writeUTF8(file, files[name], { mode: "create", flush: true });
       }
@@ -2011,7 +2021,7 @@
     }
     if (moved.length === 1) record(z, target, { ...dest, note: moved[0] });
   }
-  var labels = {
+  var labels2 = {
     todo: ["待阅读", "To read"],
     skim: ["泛读", "Skimming"],
     deep: ["精读", "Deep reading"],
@@ -2025,7 +2035,7 @@
       const project = projectNames.get(task.projectId);
       const label = (project ? project + " · " : "") + task.title;
       const date = task.due ? " · " + task.due : "";
-      return "<li>" + escape(label) + " — " + labels[task.stage][lang] + escape(date) + "</li>";
+      return "<li>" + escape(label) + " — " + labels2[task.stage][lang] + escape(date) + "</li>";
     });
     return "<h2>Zotero TaskFlow · " + (lang ? "Reading progress" : "研读进度") + "</h2><ul>" + lines.join("") + "</ul>";
   }
@@ -3022,7 +3032,7 @@ ${quickStyle}
   function registerSection(z, api, icon2) {
     const zh = String(z.locale ?? "").startsWith("zh");
     const tr2 = (cn2, en) => zh ? cn2 : en;
-    const labels2 = { todo: tr2("待读", "To read"), skim: tr2("泛读", "Skimming"), deep: tr2("精读", "In depth"), done: tr2("完成", "Done") };
+    const labels3 = { todo: tr2("待读", "To read"), skim: tr2("泛读", "Skimming"), deep: tr2("精读", "In depth"), done: tr2("完成", "Done") };
     const views = /* @__PURE__ */ new Map();
     const drafts = /* @__PURE__ */ new WeakMap();
     function ensureHeader(body) {
@@ -3120,7 +3130,7 @@ ${quickStyle}
           const card = el(list, "div", "", "tf-task" + (running ? " tf-running" : ""));
           const head = row(card);
           el(head, "strong", names.get(t.id), "tf-name");
-          el(head, "span", labels2[t.stage], "tf-stage");
+          el(head, "span", labels3[t.stage], "tf-stage");
           const title2 = el(card, "span", t.title, "tf-task-title");
           title2.title = t.title;
           const meta = row(card);
@@ -3141,8 +3151,8 @@ ${quickStyle}
               "today-" + t.id
             );
             add.disabled = planned;
-            if (t.stage !== "deep") button(actions, labels2.deep, () => api.dispatch({ type: "edit", id: t.id, changes: { stage: "deep" } }), "tf-quiet");
-            button(actions, labels2.done, () => api.dispatch({ type: "edit", id: t.id, changes: { stage: "done" } }), "tf-quiet");
+            if (t.stage !== "deep") button(actions, labels3.deep, () => api.dispatch({ type: "edit", id: t.id, changes: { stage: "deep" } }), "tf-quiet");
+            button(actions, labels3.done, () => api.dispatch({ type: "edit", id: t.id, changes: { stage: "done" } }), "tf-quiet");
           } else button(actions, tr2("重新研读", "Reopen"), () => api.dispatch({ type: "edit", id: t.id, changes: { stage: t.steps.length ? "deep" : "skim" } }), "tf-quiet");
         }
         const active = tasks.find((t) => t.id === focus?.taskId);

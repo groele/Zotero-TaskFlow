@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.10 - 2026-12-26
+
+- Store snapshots directly in dated folders and support restoring legacy backups.
+
 ## 0.0.9 - 2026-12-26
 
 - Group sync, workspace and storage settings in keyboard-accessible tabs and show backup controls first in Storage.
