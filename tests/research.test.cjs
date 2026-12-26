@@ -812,3 +812,52 @@ test('unknown fields and overlapping session records are rejected before restore
  await assert.rejects(restoreStore(env))
  assert.equal(filename(),previous)
 })
+
+test('independent backup capture uses committed state, includes focus only in the copy',async t=>{
+  const f=fixture(t)
+  const s=await openStore(f.env)
+  await s.dispatch({type:'todo',title:'Sample',planned:''})
+  const id=s.snapshot().tasks[0].id
+  await s.dispatch({type:'start',id})
+  const b=await s.capture()
+  assert.equal(b.state.focus,null)
+  assert.equal(s.snapshot().focus.taskId,id)
+  b.state.tasks[0].title='edited'
+  assert.equal(s.snapshot().tasks[0].title,'Sample')
+  await s.close()
+})
+
+test('independent restore refuses changed data, verifies new generation, preserves old files and rolls back',async t=>{
+  const {switchGeneration}=bundle('store')
+  const f=fixture(t)
+  let s=await openStore(f.env)
+  await s.dispatch({type:'todo',title:'Before',planned:''})
+  const original=await s.capture()
+  const old=f.filename()
+  await s.dispatch({type:'todo',title:'After',planned:''})
+  const latest=await s.capture()
+  await s.close()
+  await assert.rejects(switchGeneration(f.env,original.state,original.state),/changed/)
+  await assert.rejects(switchGeneration(f.env,original.state,null),/readable/)
+  assert.equal(f.filename(),old)
+  f.faults.marker=true
+  await assert.rejects(switchGeneration(f.env,original.state,latest.state),/marker/)
+  f.faults.marker=false
+  assert.equal(f.filename(),old)
+  original.state.settings.tags=true
+  original.state.settings.notes=true
+  const undo=await switchGeneration(f.env,original.state,latest.state)
+  assert.notEqual(f.filename(),old)
+  assert.ok(fs.existsSync(old))
+  s=await openStore(f.env)
+  assert.equal(s.snapshot().tasks.length,1)
+  assert.equal(s.snapshot().settings.notes,false)
+  assert.equal(s.snapshot().settings.tags,false)
+  assert.ok(s.snapshot().revision>latest.state.revision)
+  await s.close()
+  await undo()
+  assert.equal(f.filename(),old)
+  s=await openStore(f.env)
+  assert.equal(s.snapshot().tasks.length,2)
+  await s.close()
+})

@@ -1,1 +1,1 @@
-// Zotero TaskFlow 0.0.4 — Workspace settings live exclusively in the research database.
+// Zotero TaskFlow 0.0.5 — Backup location and schedule are local to the Zotero profile.

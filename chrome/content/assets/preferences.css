@@ -156,3 +156,33 @@
   font-size: 12px;
   color: var(--tf-muted);
 }
+#taskflow-research-settings .tf-archive {
+  border-block: 1px solid var(--tf-line);
+  margin-block: 16px;
+  padding-block: 14px;
+}
+#taskflow-research-settings #tf-destination {
+  overflow-wrap: anywhere;
+  padding: 9px 12px;
+  background: var(--tf-wash);
+  color: inherit;
+  border-radius: 6px;
+}
+#taskflow-research-settings .tf-interval {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-inline-start: 24px;
+}
+#taskflow-research-settings .tf-interval label { align-items: center; cursor: default; }
+#taskflow-research-settings .tf-archive select {
+  font: inherit;
+  min-height: 32px;
+  max-width: 100%;
+  padding-inline: 7px;
+  border: 1px solid var(--tf-line);
+  border-radius: 6px;
+}
+#taskflow-research-settings #tf-history { width: 100%; margin-top: 7px; }
+#taskflow-research-settings #tf-archive-status { margin-top: 12px; color: var(--tf-accent); }
+#taskflow-research-settings #tf-archive-status[data-tone="error"] { color: var(--tf-error); }

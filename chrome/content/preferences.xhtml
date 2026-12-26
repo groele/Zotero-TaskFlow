@@ -37,6 +37,27 @@
       <html:button type="button" id="tf-backup" data-l10n-id="taskflow-backup" disabled="disabled"></html:button>
       <html:button type="button" id="tf-restore" data-l10n-id="taskflow-restore" aria-describedby="tf-recovery-help" disabled="disabled"></html:button>
     </html:div>
+    <html:div class="tf-archive" id="tf-archive">
+      <html:p id="tf-destination" dir="auto"></html:p>
+      <html:div class="tf-actions">
+        <html:button type="button" id="tf-choose" data-l10n-id="taskflow-choose"></html:button>
+        <html:button type="button" id="tf-default" data-l10n-id="taskflow-default"></html:button>
+        <html:button type="button" id="tf-reveal" data-l10n-id="taskflow-reveal"></html:button>
+      </html:div>
+      <html:label><html:input type="checkbox" id="tf-auto"/><html:span data-l10n-id="taskflow-auto"></html:span></html:label>
+      <html:div class="tf-interval">
+        <html:label><html:span data-l10n-id="taskflow-period"></html:span><html:select id="tf-hours"></html:select></html:label>
+        <html:label><html:span data-l10n-id="taskflow-keep"></html:span><html:select id="tf-keep"></html:select></html:label>
+      </html:div>
+      <html:label for="tf-history" data-l10n-id="taskflow-history"></html:label>
+      <html:select id="tf-history"></html:select>
+      <html:div class="tf-actions">
+        <html:button type="button" id="tf-verify" data-l10n-id="taskflow-verify"></html:button>
+        <html:button type="button" id="tf-apply" data-l10n-id="taskflow-apply"></html:button>
+        <html:button type="button" id="tf-cancel" data-l10n-id="taskflow-cancel" hidden="hidden"></html:button>
+      </html:div>
+      <html:p id="tf-archive-status" role="status" aria-live="polite"></html:p>
+    </html:div>
     <html:p id="tf-recovery-help" data-l10n-id="taskflow-recovery-help"></html:p>
   </html:details>
   <html:details class="todolist-pref-card">

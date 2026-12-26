@@ -1,4 +1,6 @@
-import type { Store, WorkbenchAPI } from '../research/contract'
+import { archives } from './archives'
+import type { ResearchStore } from '../research/store'
+import type { WorkbenchAPI } from '../research/contract'
 import { connect } from '../library/connect'
 import { openStore, restoreStore } from '../research/store'
 import { WorkspaceWindows } from './workspace-windows'
@@ -18,7 +20,7 @@ const cn=String(Zotero.locale || Zotero.getMainWindow()?.navigator.language).sta
 const tr=(zh:string,en:string)=>cn?zh:en
 const log=(err:unknown)=>Zotero.logError(err)
 type Mode='main'|'companion'
-type Database=Store & {backup():Promise<void>}
+type Database=ResearchStore
 
 function launch(){
  const workspace=new WorkspaceWindows(base,owner=>Services.ww.openWindow(owner,base+'index.html?mode=window',
@@ -44,6 +46,7 @@ function launch(){
    if(!store || stopped) throw new Error('TaskFlow unavailable')
    return store
  }
+ const archive = archives({Zotero,IOUtils,PathUtils},version,db,()=>failed)
  function openWindow(mode:Mode='main',owner=Zotero.getMainWindow()){
    if(stopped)return
    if(!store){
@@ -69,10 +72,10 @@ function launch(){
    win.focus()
  }
  const app:WorkbenchAPI & {
-    version:string; ready?:Promise<void>; shutdown:()=>Promise<void>; backup:()=>Promise<void>
+    archive:typeof archive; version:string; ready?:Promise<void>; shutdown:()=>Promise<void>; backup:()=>Promise<void>
     restore:()=>Promise<void>; unavailable:()=>boolean; attach:(w:any)=>void; detach:(w:any)=>void
  }={
-   version,openWindow,
+   version,openWindow,archive,
    switchWorkspace:(source,navigation)=>workspace.move(source,navigation),
    navigation:view=>workspace.navigation(view),
    workspaceReady:view=>{void workspace.ready(view)},
@@ -89,7 +92,7 @@ function launch(){
    },
    collections:()=>library?.collections()??[],
    open:(paperId,resultId)=>library?library.open(paperId,resultId):libraryError(),
-   backup:()=>db().backup(),unavailable:()=>failed,
+   async backup(){await db().backup();await archive.save()},unavailable:()=>failed,
    async restore(){
      if(!failed || stopped)throw Error('Recovery unavailable')
      failed=false
@@ -140,9 +143,23 @@ function launch(){
     }
  }
  async function startData(){
-    const opened=await openStore(env)
+    const undo=await archive.pending(env)
+    let switched=!!undo
+    let opened:ResearchStore
+    try {
+      opened=await openStore(env)
+    } catch(e) {
+      if(!undo)throw e
+      await undo()
+      switched=false
+      archive.outcome(false)
+      log(e)
+      opened=await openStore(env)
+    }
+    if(switched)archive.outcome(true)
     if(stopped){await opened.close();return}
     store=opened
+    archive.start()
     windowed=!!opened.snapshot().settings.windowed
     try{
       library=connect(Zotero,opened,libraryError)
@@ -170,6 +187,7 @@ function launch(){
  async function shutdown(){
     stopped=true
     await app.ready?.catch(log)
+    await archive.stop()
     workspace.closeAll()
     if(companion&&!companion.closed)companion.close()
     companion=undefined

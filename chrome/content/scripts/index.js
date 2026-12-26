@@ -1,639 +1,285 @@
 "use strict";
 (() => {
-  // src/library/records.ts
-  function ref(item) {
-    if (!(Number(item?.libraryID) > 0) || !item?.key) throw new Error("Missing Zotero identity");
-    return String(item.libraryID) + ":" + item.key;
+  // src/backup/location.ts
+  function ensure(condition, message = "Invalid backup data") {
+    if (!condition) throw new Error(message);
   }
-  function lookup(table, id) {
-    const [lib, key] = id.split(":");
-    return table.getByLibraryAndKey(Number(lib), key);
+  var winPath = /^[a-z]:[\\/]/i;
+  function compare(path) {
+    const clean = path.replaceAll("\\", "/").replace(/\/+$/, "");
+    return winPath.test(path) ? clean.toLowerCase() : clean;
   }
-  function serializePaper(item) {
-    const paper = item.topLevelItem || item;
-    const author = paper.getField?.("firstCreator") || paper.getCreators?.()[0]?.lastName || "";
-    const date = String(paper.getField?.("date") || "");
-    return {
-      id: ref(paper),
-      title: String(paper.getField?.("title") || paper.getDisplayTitle?.() || "").trim() || paper.key,
-      author: String(author),
-      year: date.match(/\b\d{4}\b/)?.[0] || "",
-      missing: !!paper.deleted
+  var reserved = /^(?:nul|prn|aux|con|com\d|lpt\d)(?:\.|$)/i;
+  function checkPart(name) {
+    ensure(name && !/[\\/:*?"<>|\x00-\x1f]|[ .]$/.test(name) && !reserved.test(name), "Unsafe backup path");
+  }
+  function backupPaths(options) {
+    const { plugin, host: { Zotero: z, IOUtils: io, PathUtils: path } } = options;
+    const pref = (plugin === "TaskFlow" ? "extensions." : "extensions.zotero.") + plugin.toLowerCase() + ".backup.resolvedDefault";
+    function local() {
+      const home = path.localProfileDir && compare(path.localProfileDir) !== compare(z.Profile.dir) ? path.localProfileDir : path.parent(z.Profile.dir);
+      return path.join(home, "Zotero Flow");
+    }
+    function defaultPath() {
+      const pinned = z.Prefs?.get(pref, true);
+      if (typeof pinned === "string" && pinned) return pinned;
+      return z.isWin ? "D:\\Zotero Flow" : local();
+    }
+    function directory(root) {
+      return path.join(root.trim() || defaultPath(), plugin);
+    }
+    async function direct(file, type2) {
+      const stat = await io.stat(file);
+      ensure(stat.type === type2, "Wrong backup entry type");
+      const entry = await io.getFile(file);
+      ensure(!entry.isSymlink(), "Backup links are not allowed");
+      if (winPath.test(file)) {
+        ensure(Number.isFinite(entry.fileSize) && entry.target === entry.path, "Redirected backup entry");
+      }
+      return stat;
+    }
+    async function inspectTree(dir) {
+      const chain = [];
+      let here = dir;
+      while (here && here !== "/" && !/^[a-z]:[\\/]?$/i.test(here)) {
+        ensure(chain.length < 100 && !chain.includes(here));
+        chain.unshift(here);
+        here = path.parent(here);
+      }
+      for (const part of chain) {
+        if (await io.exists(part)) await direct(part, "directory");
+        else {
+          const parent = path.parent(part);
+          if (parent && await io.exists(parent)) {
+            const entries = await io.getChildren(parent);
+            ensure(!entries.some((child) => compare(child) === compare(part)), "Broken link");
+          }
+          break;
+        }
+      }
+    }
+    async function resolve(root) {
+      const pinned = z.Prefs?.get(pref, true);
+      let dir = root.trim() || defaultPath();
+      if (!root && !pinned && z.isWin && !await io.exists("D:\\")) dir = local();
+      ensure(z.isWin ? winPath.test(dir) : /^\/[^/]/.test(dir), "Absolute local folder required");
+      const parts = dir.slice(z.isWin ? 3 : 1).replace(/[\\/]+$/, "").split(/[\\/]/);
+      parts.forEach(checkPart);
+      ensure(!parts.some((p) => /^(?:windows|program files(?: \(x86\))?|storage|snapshots|p-[a-f0-9]{8,32}|(?:meta|bridge|ref|task)flow)$/i.test(p)));
+      const canonical = path.normalize(dir);
+      for (const test of [dir, canonical]) {
+        const dst = compare(test) + "/";
+        for (const source of [z.DataDirectory.dir, z.Profile.dir, ...options.sources()]) {
+          if (!source) continue;
+          const src = compare(path.normalize(source)) + "/";
+          ensure(!dst.startsWith(src) && !src.startsWith(dst), "Backup folder overlaps working data");
+        }
+        await inspectTree(test);
+      }
+      return canonical;
+    }
+    async function validateRoot(root) {
+      const dir = await resolve(root);
+      const target = directory(dir);
+      await inspectTree(target);
+      await io.makeDirectory(target, { createAncestors: true, ignoreExisting: true, permissions: 448 });
+      await inspectTree(target);
+      const probe = path.join(target, ".check-" + nonce());
+      await io.makeDirectory(probe, { ignoreExisting: false, permissions: 448 });
+      await io.remove(probe, { recursive: true });
+      if (!root && !z.Prefs?.get(pref, true)) z.Prefs?.set(pref, dir, true);
+      return dir;
+    }
+    const windowForCrypto = () => z.getMainWindow();
+    function nonce() {
+      const host = windowForCrypto();
+      const bytes = host.crypto.getRandomValues(new host.Uint8Array(8));
+      return hex(bytes);
+    }
+    function hex(bytes) {
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    async function digest(text) {
+      const host = windowForCrypto();
+      const bytes = new host.TextEncoder().encode(text);
+      return { bytes: bytes.length, sha256: hex(new Uint8Array(await host.crypto.subtle.digest("SHA-256", bytes))) };
+    }
+    async function profile() {
+      const key = [options.addonId, compare(z.Profile.dir), compare(z.DataDirectory.dir)].join("\n");
+      return "p-" + (await digest(key)).sha256.slice(0, 32);
+    }
+    return { directory, resolve, validateRoot, direct, inspectTree, profile, digest, nonce };
+  }
+
+  // src/backup/snapshots.ts
+  var validId = /^\d{8}T\d{6}Z-[a-f0-9]{16}$/;
+  var format = "zotero-flow-snapshot";
+  var limit = 128 * 1024 * 1024;
+  var own = (value, keys2) => Object.keys(value).length === keys2.length && keys2.every((key) => Object.hasOwn(value, key));
+  function relatives(names) {
+    ensure(names.length && names.length <= 1024);
+    const seen = /* @__PURE__ */ new Set();
+    for (const name of names) {
+      ensure(/^(?:[a-z0-9_-]+\/){0,3}[a-z0-9_-]+\.json$/i.test(name));
+      name.split("/").forEach(checkPart);
+      ensure(!seen.has(name.toLowerCase()));
+      seen.add(name.toLowerCase());
+    }
+  }
+  function createBackup(options) {
+    const { host: { IOUtils: io, PathUtils: path }, addonId, plugin, version: version2 } = options;
+    const locations = backupPaths(options);
+    const { directory, validateRoot, direct, inspectTree, digest } = locations;
+    const join = (...names) => path.join(...names);
+    const child = (dir, name) => join(dir, "data", ...name.split("/"));
+    const folders = async (root) => {
+      const profile = await locations.profile();
+      const snapshots = join(directory(await locations.resolve(root)), "backups", profile, "snapshots");
+      await inspectTree(snapshots);
+      return { snapshots, profile };
     };
-  }
-  function listCollections(z) {
-    const libs = z.Libraries.getAll?.() || [{ libraryID: z.Libraries.userLibraryID }];
-    const result = [];
-    for (const lib of libs) {
-      if (!lib.libraryID) continue;
-      const paths2 = [];
-      for (const c of z.Collections.getByLibrary(lib.libraryID, true)) {
-        if (c.deleted) continue;
-        paths2.length = Math.max(0, c.level || 0);
-        paths2.push(c.name);
-        const path = (libs.length > 1 && lib.name ? [lib.name, ...paths2] : paths2).join(" / ");
-        result.push({ id: ref(c), name: path });
+    async function ids(snapshots) {
+      if (!await io.exists(snapshots)) return [];
+      const children = await io.getChildren(snapshots);
+      return children.map((file) => path.filename(file)).filter((id) => validId.test(id)).sort().reverse();
+    }
+    async function list(root) {
+      return ids((await folders(root)).snapshots);
+    }
+    async function inspect(dir, profile, id) {
+      ensure(validId.test(id));
+      await inspectTree(dir);
+      const meta = join(dir, "manifest.json");
+      ensure((await direct(meta, "regular")).size <= 512 * 1024);
+      const m = JSON.parse(await io.readUTF8(meta));
+      ensure(own(m, ["format", "schema", "plugin", "addonId", "pluginVersion", "profile", "snapshot", "createdAt", "kind", "files"]));
+      ensure(m.format === format && m.schema === 1 && m.plugin === plugin && m.addonId === addonId && m.profile === profile && m.snapshot === id && Array.isArray(m.files) && ["auto", "manual", "pre-restore"].includes(m.kind) && typeof m.pluginVersion === "string" && typeof m.createdAt === "string" && new Date(m.createdAt).toISOString() === m.createdAt);
+      relatives(m.files.map((f) => f.path));
+      const data = {};
+      let total = 0;
+      for (const f of m.files) {
+        ensure(own(f, ["path", "bytes", "sha256"]) && Number.isSafeInteger(f.bytes) && f.bytes > 0);
+        total += f.bytes;
+        ensure(total <= limit, "Backup too large");
+        const file = child(dir, f.path);
+        await inspectTree(path.parent(file));
+        ensure((await direct(file, "regular")).size === f.bytes);
+        const text = await io.readUTF8(file);
+        const info = await digest(text);
+        ensure(info.bytes === f.bytes && info.sha256 === f.sha256, "Backup checksum mismatch");
+        JSON.parse(text);
+        data[f.path] = text;
       }
+      return { data, m };
     }
-    return result;
-  }
-  function resultLink(child) {
-    if (!child || child.deleted || child.parentItem?.deleted || child.topLevelItem?.deleted || !child.topLevelItem?.isRegularItem?.()) return null;
-    const note = child.isNote?.();
-    if (!note && !child.isAnnotation?.()) return null;
-    const title2 = note ? child.getNoteTitle?.() : child.annotationText || child.annotationComment || child.annotationPageLabel;
-    return {
-      id: ref(child),
-      paperId: ref(child.topLevelItem),
-      title: String(title2 || "").trim().slice(0, 180) || child.key,
-      kind: note ? "note" : "annotation",
-      createdAt: Date.parse(String(child.dateAdded || "").replace(" ", "T") + "Z") || Date.now()
-    };
-  }
-  function* childResults(z, item, attachments) {
-    for (const note of item.getNotes?.() || []) yield z.Items.get(note);
-    for (const id of item.getAttachments?.() || []) {
-      const attachment = z.Items.get(id);
-      if (!attachment || attachment.deleted || !attachment.isFileAttachment?.()) continue;
-      attachments.set(attachment.id, ref(item));
-      for (const child of attachment.getAnnotations()) yield child;
+    async function read(root, id) {
+      ensure(validId.test(id));
+      const { snapshots, profile } = await folders(root);
+      return (await inspect(join(snapshots, id), profile, id)).data;
     }
-  }
-  async function reveal(z, paperId, resultId, active) {
-    const library = z.Libraries.get?.(Number(paperId.split(":")[0]));
-    await library?.waitForDataLoad?.("item");
-    if (!active()) return;
-    const item = lookup(z.Items, paperId);
-    if (!item || item.deleted) throw new Error("Zotero item unavailable");
-    const pane = z.getActiveZoteroPane?.() || z.getMainWindow()?.ZoteroPane;
-    if (resultId) {
-      const child = lookup(z.Items, resultId);
-      if (!child || child.deleted || ref(child.topLevelItem) !== paperId) throw new Error("Zotero result unavailable");
-      if (child.isNote?.()) return pane.openNote(child.id);
-      if (child.isAnnotation?.()) return z.Reader.open(child.parentItemID, { annotationID: child.key });
-    }
-    const best = await item.getBestAttachment?.();
-    if (!active()) return;
-    if (best && !best.deleted) return pane.viewAttachment(best.id);
-    return pane.selectItem(item.id);
-  }
-
-  // src/library/collection-scan.ts
-  function samePaper(a, b) {
-    return !!a && a.title === b.title && a.author === b.author && a.year === b.year && !!a.missing === !!b.missing;
-  }
-  function collectionScanner(z, store, itemIDs, collectionIDs, current, active, prepare) {
-    const loaded = /* @__PURE__ */ new Map();
-    function inspect(members, child, recent) {
-      const paper = child.topLevelItem || child;
-      if (child.deleted || paper.deleted || !paper.isRegularItem?.()) {
-        members.delete(child.id);
-        return;
-      }
-      const key = ref(paper);
-      const entry = recent.get(key) || serializePaper(paper);
-      recent.set(key, entry);
-      itemIDs.set(paper.id, entry.id);
-      members.set(child.id, entry);
-    }
-    function read(key, recent, changes) {
-      const collection = lookup(z.Collections, key);
-      if (!collection || collection.deleted) {
-        loaded.delete(key);
-        return /* @__PURE__ */ new Map();
-      }
-      collectionIDs.set(collection.id, key);
-      const previous = loaded.get(key);
-      if (previous && changes) {
-        if (!changes.has(key)) return previous;
-        const touched = changes.get(key);
-        if (touched && typeof collection.hasItem === "function") {
-          for (const id of touched) {
-            if (collection.hasItem(id)) {
-              const item = z.Items.get(id);
-              if (!item) throw new Error("Zotero collection member unavailable");
-              inspect(previous, item, recent);
-            } else previous.delete(id);
-          }
-          return previous;
+    async function prune(dir, m) {
+      const dirs = /* @__PURE__ */ new Set([dir]);
+      const files = [join(dir, "manifest.json")];
+      for (const f of m.files) {
+        const name = child(dir, f.path);
+        files.push(name);
+        let d = path.parent(name);
+        while (d !== dir) {
+          ensure(d && dirs.size < 4096 && d.length > dir.length);
+          dirs.add(d);
+          d = path.parent(d);
         }
       }
-      const members = /* @__PURE__ */ new Map();
-      for (const child of collection.getChildItems(false)) inspect(members, child, recent);
-      loaded.set(key, members);
-      return members;
+      const expected = /* @__PURE__ */ new Set([...files, ...dirs]);
+      for (const d of dirs) {
+        await direct(d, "directory");
+        for (const item of await io.getChildren(d)) ensure(expected.has(item));
+      }
+      const retiring = join(path.parent(dir), ".retired-" + m.snapshot);
+      await io.move(dir, retiring, { noOverwrite: true });
+      const relocated = (p) => retiring + p.slice(dir.length);
+      for (const file of files) await io.remove(relocated(file));
+      for (const folder of [...dirs].sort((a, b) => b.length - a.length)) await io.remove(relocated(folder));
     }
-    async function scan(projects, changes) {
-      if (!active()) return;
-      const linked2 = new Set(current().projects.flatMap((p) => p.collections));
-      for (const key of loaded.keys()) if (!linked2.has(key)) loaded.delete(key);
-      for (const [cid, key] of collectionIDs) if (!linked2.has(key)) collectionIDs.delete(cid);
-      const keys2 = new Set(projects.flatMap((p) => p.collections));
-      await prepare(keys2);
-      if (!active()) return;
-      const snapshot = current();
-      const known = new Map(snapshot.papers.map((p) => [p.id, p]));
-      const recent = /* @__PURE__ */ new Map();
-      const members = /* @__PURE__ */ new Map();
-      const failed = /* @__PURE__ */ new Set();
-      const failures = [];
-      for (const key of keys2) {
+    async function rotate(snapshots, profile, keep) {
+      const valid = [];
+      for (const id of await ids(snapshots)) {
+        const dir = join(snapshots, id);
+        let parsed;
         try {
-          members.set(key, read(key, recent, changes));
-        } catch (error) {
-          loaded.delete(key);
-          failed.add(key);
-          failures.push(error);
-        }
-      }
-      const candidatesByProject = /* @__PURE__ */ new Map();
-      for (const candidate of snapshot.candidates) {
-        const group = candidatesByProject.get(candidate.projectId) || /* @__PURE__ */ new Set();
-        group.add(candidate.paperId);
-        candidatesByProject.set(candidate.projectId, group);
-      }
-      const tasksByProject = /* @__PURE__ */ new Map();
-      for (const task of snapshot.tasks) {
-        if (!task.paperId) continue;
-        const group = tasksByProject.get(task.projectId) || /* @__PURE__ */ new Set();
-        group.add(task.paperId);
-        tasksByProject.set(task.projectId, group);
-      }
-      for (const project of projects) {
-        if (!active()) return;
-        const state = current();
-        const latest = state.projects.find((p) => p.id === project.id);
-        if (!latest || JSON.stringify(latest.collections) !== JSON.stringify(project.collections)) continue;
-        if (latest.collections.some((key) => failed.has(key))) continue;
-        const pending = new Set(latest.pendingCollections);
-        const baseline = /* @__PURE__ */ new Set();
-        const papers = /* @__PURE__ */ new Map();
-        for (const key of latest.collections) {
-          for (const old of members.get(key).values()) {
-            const paper = recent.get(old.id) || known.get(old.id) || old;
-            papers.set(paper.id, paper);
-            if (pending.has(key)) baseline.add(paper.id);
-          }
-        }
-        if (!pending.size) {
-          const assigned = tasksByProject.get(latest.id) || /* @__PURE__ */ new Set();
-          const candidates = candidatesByProject.get(latest.id) || /* @__PURE__ */ new Set();
-          let changed = false;
-          for (const [id, paper] of papers) {
-            if (!samePaper(known.get(id), paper) || !assigned.has(id) && !paper.missing && !candidates.delete(id)) {
-              changed = true;
-              break;
-            }
-          }
-          if (!changed && !candidates.size) continue;
-        }
-        await store.dispatch({
-          type: "scan",
-          projectId: latest.id,
-          initial: !!pending.size,
-          expectedCollections: latest.collections,
-          baselineIds: [...baseline],
-          papers: [...papers.values()]
-        });
-      }
-      if (failures.length) throw new AggregateError(failures, "Some linked collections are unavailable");
-    }
-    return { scan, clear: () => loaded.clear() };
-  }
-
-  // src/library/writeback.ts
-  function receiptKey(paperId) {
-    return "extensions.taskflow.workspace.links." + paperId.replace(":", ".");
-  }
-  function readReceipt(z, paperId) {
-    const raw = z.Prefs.get(receiptKey(paperId), true);
-    if (!raw) return {};
-    const receipt = JSON.parse(raw);
-    if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) throw new Error("Invalid TaskFlow receipt");
-    return receipt;
-  }
-  function record(z, paperId, receipt) {
-    z.Prefs.set(receiptKey(paperId), JSON.stringify(receipt), true);
-  }
-  function isManaged(z, paperId, noteId) {
-    return readReceipt(z, paperId).note?.id === noteId;
-  }
-  var labels = {
-    todo: ["待阅读", "To read"],
-    skim: ["泛读", "Skimming"],
-    deep: ["精读", "Deep reading"],
-    done: ["已完成", "Done"]
-  };
-  var entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-  var escape = (s) => s.replace(/[&<>"']/g, (char) => entities[char]);
-  function progress(state, tasks, lang) {
-    const projectNames = new Map(state.projects.map((p) => [p.id, p.name]));
-    const lines = tasks.map((task) => {
-      const project = projectNames.get(task.projectId);
-      const label = (project ? project + " · " : "") + task.title;
-      const date = task.due ? " · " + task.due : "";
-      return "<li>" + escape(label) + " — " + labels[task.stage][lang] + escape(date) + "</li>";
-    });
-    return "<h2>Zotero TaskFlow · " + (lang ? "Reading progress" : "研读进度") + "</h2><ul>" + lines.join("") + "</ul>";
-  }
-  async function writeNote(z, item, receipt, html2) {
-    const paperId = ref(item);
-    const checksum = (text) => z.Utilities.Internal.md5(text);
-    const previous = receipt.note;
-    let note;
-    if (receipt.creating) throw new Error("Unconfirmed previous note save. Refusing to duplicate it.");
-    if (previous) {
-      note = lookup(z.Items, previous.id);
-      if (!note || note.deleted || !note.isNote?.() || note.libraryID !== item.libraryID || note.parentItemID !== item.id || !note.isEditable?.() || checksum(note.getNote()) !== previous.checksum) {
-        throw new Error("TaskFlow note is missing, edited or read-only");
-      }
-      if (note.getNote() === html2) return;
-    } else {
-      note = new z.Item("note");
-      note.libraryID = item.libraryID;
-      note.parentID = item.id;
-    }
-    const old = previous ? note.getNote() : "";
-    note.setNote(html2);
-    const expected = note.getNote();
-    const hash = checksum(expected);
-    if (!previous) {
-      receipt.creating = true;
-      record(z, paperId, receipt);
-    }
-    try {
-      await note.saveTx();
-    } catch (error) {
-      if (!previous && (!note.key || !lookup(z.Items, ref(note)))) {
-        delete receipt.creating;
-        record(z, paperId, receipt);
-      }
-      if (previous && note.getNote() === expected) note.setNote(old);
-      throw error;
-    }
-    delete receipt.creating;
-    receipt.note = { id: ref(note), checksum: hash };
-    record(z, paperId, receipt);
-  }
-  var statuses = ["TaskFlow · To read", "TaskFlow · Reading", "TaskFlow · Done"];
-  async function writeTag(z, item, receipt, tasks) {
-    const tag = statuses[tasks.every((t) => t.stage === "done") ? 2 : tasks.some((t) => t.stage === "skim" || t.stage === "deep" || t.stage === "done") ? 1 : 0];
-    const previous = receipt.tag;
-    const remove = previous && previous !== tag && statuses.includes(previous) && item.hasTag(previous);
-    const add = !item.hasTag(tag);
-    if (!remove && !add) return;
-    if (remove) item.removeTag(previous);
-    if (add) item.addTag(tag);
-    try {
-      await item.saveTx();
-    } catch (error) {
-      if (remove) item.addTag(previous);
-      if (add) item.removeTag(tag);
-      throw error;
-    }
-    receipt.tag = add ? tag : void 0;
-    record(z, ref(item), receipt);
-  }
-  async function writeProgress(z, state, ids, active) {
-    if (!state.settings.tags && !state.settings.notes) return;
-    const grouped = /* @__PURE__ */ new Map();
-    for (const task of state.tasks) {
-      if (!task.paperId || !ids.has(task.paperId)) continue;
-      const list = grouped.get(task.paperId) || [];
-      list.push(task);
-      grouped.set(task.paperId, list);
-    }
-    const failures = [];
-    for (const [paperId, tasks] of grouped) {
-      if (!active()) return;
-      try {
-        const item = lookup(z.Items, paperId);
-        if (!item || item.deleted) continue;
-        if (!item.isEditable?.()) throw new Error("Read-only Zotero item");
-        const receipt = readReceipt(z, paperId);
-        if (state.settings.notes) {
-          try {
-            await writeNote(z, item, receipt, progress(state, tasks, z.locale?.startsWith("zh") ? 0 : 1));
-          } catch (error) {
-            failures.push(error);
-          }
-        }
-        if (active() && state.settings.tags) {
-          if (item.deleted || !item.isEditable?.()) throw new Error("Read-only Zotero item");
-          await writeTag(z, item, receipt, tasks);
-        }
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    if (failures.length) throw new AggregateError(failures, "TaskFlow writeback failed. Check permissions and note edits, then refresh.");
-  }
-
-  // src/library/connect.ts
-  function linked(state) {
-    const ids = /* @__PURE__ */ new Set();
-    for (const task of state.tasks) if (task.paperId) ids.add(task.paperId);
-    return ids;
-  }
-  function taskIndex(state) {
-    const names = new Map(state.projects.map((p) => [p.id, p.name]));
-    return new Map(state.tasks.map((task) => [
-      task.id,
-      JSON.stringify([task.stage, task.title, task.due, names.get(task.projectId)])
-    ]));
-  }
-  function connect(z, store, onError) {
-    let current = store.snapshot();
-    let papersById = new Map(current.papers.map((p) => [p.id, p]));
-    let attached = true;
-    let queue = Promise.resolve();
-    function report(error) {
-      z.logError?.(error);
-      if (attached && onError) {
-        try {
-          onError(error);
-        } catch (err) {
-          z.logError?.(err);
-        }
-      }
-    }
-    function enqueue(callback) {
-      const result = queue.then(() => attached ? callback() : void 0);
-      queue = result.catch(report);
-      return result;
-    }
-    const collectionIDs = /* @__PURE__ */ new Map();
-    const itemIDs = /* @__PURE__ */ new Map();
-    const resultIDs = /* @__PURE__ */ new Map();
-    const attachmentIDs = /* @__PURE__ */ new Map();
-    const trashed = /* @__PURE__ */ new Set();
-    async function prepare(ids) {
-      const libs = new Set(Array.from(ids, (id) => Number(id.split(":")[0])));
-      for (const libraryID of libs) {
-        if (!attached) return;
-        const library = z.Libraries.get?.(libraryID);
-        if (library) await library.waitForDataLoad?.("item");
-      }
-    }
-    const { scan, clear } = collectionScanner(z, store, itemIDs, collectionIDs, () => current, () => attached, prepare);
-    async function update(id, taskId) {
-      if (!attached) return;
-      const child = z.Items.get(Number(id));
-      if (!child || child.deleted) return;
-      if (child.isRegularItem?.()) {
-        if (!papersById.has(ref(child))) return;
-        const paper = serializePaper(child);
-        const previous = papersById.get(paper.id);
-        if (previous) {
-          if (!previous.missing && previous.title === paper.title && previous.author === paper.author && previous.year === paper.year) return;
-          itemIDs.set(child.id, paper.id);
-          await store.dispatch({ type: "paper", paper });
-        }
-        return;
-      }
-      const result = resultLink(child);
-      const old = current.results.find((r) => r.id === ref(child));
-      if (old && old.paperId !== result?.paperId) {
-        await store.dispatch({ type: "history", results: [], removeIds: [old.id] });
-      }
-      if (!attached || !result || !current.tasks.some((t) => t.paperId === result.paperId)) return;
-      resultIDs.set(child.id, result.id);
-      if (result.kind === "annotation") attachmentIDs.set(child.parentItemID, result.paperId);
-      if (old?.title === result.title && old.paperId === result.paperId) return;
-      if (result.kind === "note" && isManaged(z, result.paperId, result.id)) return;
-      await store.dispatch({ type: "result", result: { ...result, taskId }, historical: !taskId });
-    }
-    async function reconcile(ids) {
-      if (!ids.size) return;
-      await prepare(ids);
-      const known = new Map(current.papers.map((p) => [p.id, p]));
-      const history = [];
-      const remove = /* @__PURE__ */ new Set();
-      const existing = /* @__PURE__ */ new Map();
-      for (const result of current.results) {
-        if (!ids.has(result.paperId)) continue;
-        const records = existing.get(result.paperId) || [];
-        records.push(result);
-        existing.set(result.paperId, records);
-      }
-      const recordsById = new Map(current.results.map((r) => [r.id, r]));
-      for (const id of ids) {
-        if (!attached) return;
-        const paper = known.get(id);
-        if (!paper) continue;
-        const item = lookup(z.Items, id);
-        if (!item || item.deleted) {
-          if (!paper.missing) await store.dispatch({ type: "paper", paper: { ...paper, missing: true } });
+          parsed = await inspect(dir, profile, id);
+        } catch {
           continue;
         }
-        itemIDs.set(item.id, id);
-        const metadata = serializePaper(item);
-        if (paper.missing || paper.title !== metadata.title || paper.author !== metadata.author || paper.year !== metadata.year) {
-          await store.dispatch({ type: "paper", paper: metadata });
-        }
-        for (const previous of existing.get(id) || []) {
-          const child = lookup(z.Items, previous.id);
-          if (!child || child.deleted || child.parentItem?.deleted || !child.topLevelItem || ref(child.topLevelItem) !== id) remove.add(previous.id);
-        }
-        for (const child of childResults(z, item, attachmentIDs)) {
-          if (!attached) return;
-          const result = resultLink(child);
-          if (!result) continue;
-          resultIDs.set(child.id, result.id);
-          const prior = recordsById.get(result.id);
-          if (prior && prior.paperId !== result.paperId) remove.add(result.id);
-          if (prior?.title === result.title && !remove.has(result.id)) continue;
-          if (result.kind === "note" && isManaged(z, id, result.id)) continue;
-          history.push(result);
-        }
+        if (parsed.m.kind === "auto") valid.push({ dir, m: parsed.m });
       }
-      if (attached && (history.length || remove.size)) {
-        await store.dispatch({ type: "history", results: history, removeIds: [...remove] });
-      }
+      valid.sort((a, b) => b.m.createdAt.localeCompare(a.m.createdAt));
+      for (const item of valid.slice(keep)) await prune(item.dir, item.m);
     }
-    async function write2(ids) {
-      if (!attached || !ids.size) return;
-      const state = current;
-      await writeProgress(z, state, ids, () => attached && state.settings.notes === current.settings.notes && state.settings.tags === current.settings.tags);
-    }
-    async function refresh() {
-      await scan(current.projects);
-      const ids = linked(current);
-      await reconcile(ids);
-      await write2(ids);
-    }
-    const unsubscribe = store.subscribe((next) => {
-      const old = current;
-      current = next;
-      papersById = new Map(next.papers.map((p) => [p.id, p]));
-      if (!attached) return;
-      const previous = new Map(old.projects.map((p) => [p.id, JSON.stringify(p.collections)]));
-      const changed = next.projects.filter((p) => JSON.stringify(p.collections) !== previous.get(p.id));
-      if (changed.length) void enqueue(() => scan(changed));
-      const existing = linked(old);
-      const incoming = new Set([...linked(next)].filter((id) => !existing.has(id)));
-      if (incoming.size) void enqueue(() => reconcile(incoming));
-      if (!next.settings.notes && !next.settings.tags) return;
-      const all = old.settings.notes !== next.settings.notes || old.settings.tags !== next.settings.tags;
-      const before = taskIndex(old);
-      const after = taskIndex(next);
-      const dirty = /* @__PURE__ */ new Set();
-      for (const t of next.tasks) {
-        if (t.paperId && (all || before.get(t.id) !== after.get(t.id))) dirty.add(t.paperId);
+    async function write2(root, files, kind, keep) {
+      ensure(Number.isInteger(keep) && keep >= 1 && keep <= 1e3);
+      const names = Object.keys(files).sort();
+      relatives(names);
+      const signatures = [];
+      let total = 0;
+      for (const name of names) {
+        ensure(typeof files[name] === "string");
+        JSON.parse(files[name]);
+        const info = await digest(files[name]);
+        total += info.bytes;
+        ensure(total <= limit);
+        signatures.push({ path: name, ...info });
       }
-      if (dirty.size) void enqueue(() => write2(dirty));
-    });
-    const pending = /* @__PURE__ */ new Set();
-    const touches = /* @__PURE__ */ new Map();
-    let fullRefresh = false;
-    function requestScan(projects, force = true, history = false) {
-      if (!projects.length && !history) return;
-      const scheduled = pending.size > 0 || fullRefresh;
-      fullRefresh ||= history;
-      for (const project of projects) {
-        pending.add(project.id);
-        if (force) for (const key of project.collections) touches.set(key, null);
+      const effective = await validateRoot(root);
+      const { snapshots, profile } = await folders(effective);
+      await io.makeDirectory(snapshots, { createAncestors: true, ignoreExisting: true, permissions: 448 });
+      await inspectTree(snapshots);
+      if (kind === "auto") {
+        const [recent] = await ids(snapshots);
+        if (recent) {
+          const latest = await inspect(join(snapshots, recent), profile, recent).catch(() => void 0);
+          if (latest && JSON.stringify(latest.m.files) === JSON.stringify(signatures)) return join(snapshots, recent);
+        }
       }
-      if (!scheduled) void enqueue(async () => {
-        const work = current.projects.filter((p) => pending.has(p.id));
-        const changes = new Map(touches);
-        const includeHistory = fullRefresh;
-        fullRefresh = false;
-        pending.clear();
-        touches.clear();
-        await scan(work, changes);
-        if (includeHistory) await reconcile(linked(current));
+      const createdAt = (/* @__PURE__ */ new Date()).toISOString();
+      const id = createdAt.slice(0, 19).replace(/[-:]/g, "") + "Z-" + locations.nonce();
+      const dir = join(snapshots, ".pending-" + id);
+      const dest = join(snapshots, id);
+      const manifest = {
+        format,
+        schema: 1,
+        plugin,
+        addonId,
+        pluginVersion: version2,
+        profile,
+        snapshot: id,
+        createdAt,
+        kind,
+        files: signatures
+      };
+      await io.makeDirectory(dir, { ignoreExisting: false, permissions: 448 });
+      for (const name of names) {
+        const file = child(dir, name);
+        await io.makeDirectory(path.parent(file), { createAncestors: true, ignoreExisting: true, permissions: 448 });
+        await io.writeUTF8(file, files[name], { mode: "create", flush: true });
+      }
+      await io.writeUTF8(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { mode: "create", flush: true });
+      await inspect(dir, profile, id);
+      await io.move(dir, dest, { noOverwrite: true });
+      await inspect(dest, profile, id);
+      if (kind === "auto") await rotate(snapshots, profile, Math.max(2, keep));
+      return dest;
+    }
+    let pending = Promise.resolve();
+    function save(root, files, kind, keep) {
+      const captured = { ...files };
+      const result = pending.then(() => write2(root, captured, kind, keep));
+      pending = result.then(() => {
+      }, () => {
       });
+      return result;
     }
-    function notify(event, type2, ids = [], extra = {}) {
-      if (!attached) return;
-      ids = ids || [];
-      if (type2 === "collection" || type2 === "collection-item") {
-        if (!current.projects.length) return;
-        const keys2 = /* @__PURE__ */ new Set();
-        for (const id of ids) {
-          const [cid, member] = String(id).split("-").map(Number);
-          const cached = collectionIDs.get(cid);
-          if (cached) {
-            keys2.add(cached);
-            if (type2 === "collection" && event === "delete") collectionIDs.delete(cid);
-          } else {
-            const c = z.Collections.get(cid);
-            if (c) {
-              const key2 = ref(c);
-              keys2.add(key2);
-              if (current.projects.some((p) => p.collections.includes(key2))) collectionIDs.set(cid, key2);
-            }
-          }
-          const key = cached || collectionIDs.get(cid);
-          if (!key || !current.projects.some((p) => p.collections.includes(key))) continue;
-          if (type2 !== "collection-item" || !member) touches.set(key, null);
-          else if (touches.get(key) !== null) {
-            const touched = touches.get(key) || /* @__PURE__ */ new Set();
-            touched.add(member);
-            touches.set(key, touched);
-          }
-        }
-        const affected = current.projects.filter((p) => !ids.length || p.collections.some((id) => keys2.has(id)));
-        requestScan(affected, !ids.length);
-        return;
-      }
-      if (type2 !== "item") return;
-      if (!ids.length || event === "refresh") {
-        requestScan(current.projects, true, true);
-        return;
-      }
-      if (!current.papers.length) return;
-      const focusId = event === "add" ? current.focus?.taskId ?? void 0 : void 0;
-      void enqueue(async () => {
-        const affected = /* @__PURE__ */ new Set();
-        const removeResults = /* @__PURE__ */ new Set();
-        const projectIds = /* @__PURE__ */ new Set();
-        const taskPapers = linked(current);
-        const resultKeys = new Set(current.results.map((r) => r.id));
-        for (const id of ids) {
-          if (!attached) return;
-          const numeric = Number(id);
-          if (event === "delete" || event === "trash") {
-            const metadata = extra?.[id]?.old || extra?.[id];
-            const key = metadata?.key && metadata.libraryID ? ref(metadata) : itemIDs.get(numeric) || resultIDs.get(numeric);
-            const parent = attachmentIDs.get(numeric);
-            if (parent) affected.add(parent);
-            if (key && resultKeys.has(key)) removeResults.add(key);
-            if (key && taskPapers.has(key)) affected.add(key);
-            if (key && papersById.has(key)) {
-              for (const c of current.candidates) if (c.paperId === key) projectIds.add(c.projectId);
-            }
-            if (event === "trash" && key && papersById.has(key)) trashed.add(numeric);
-            if (event === "delete") {
-              trashed.delete(numeric);
-              itemIDs.delete(numeric);
-              resultIDs.delete(numeric);
-              attachmentIDs.delete(numeric);
-            }
-          } else {
-            const item = z.Items.get(numeric);
-            if (!item || item.deleted) continue;
-            if (item.isRegularItem?.()) {
-              const paper = papersById.get(ref(item));
-              if (!paper) continue;
-              if (trashed.delete(numeric) || paper.missing || !itemIDs.has(numeric)) {
-                if (taskPapers.has(paper.id)) affected.add(paper.id);
-                for (const cid of item.getCollections?.() || []) {
-                  const key = collectionIDs.get(cid);
-                  if (key) {
-                    for (const p of current.projects) if (p.collections.includes(key)) projectIds.add(p.id);
-                  }
-                }
-              }
-            }
-            if (item.isAttachment?.() && item.topLevelItem?.isRegularItem?.()) {
-              const parent = ref(item.topLevelItem);
-              if (taskPapers.has(parent)) affected.add(parent);
-            }
-            await update(String(id), focusId);
-          }
-        }
-        if (attached && removeResults.size) {
-          await store.dispatch({ type: "history", results: [], removeIds: [...removeResults] });
-        }
-        requestScan(current.projects.filter((p) => projectIds.has(p.id)));
-        await reconcile(affected);
-      });
-    }
-    let observer;
-    try {
-      observer = z.Notifier.registerObserver({ notify }, ["collection", "collection-item", "item"], "taskflow-research");
-    } catch (error) {
-      unsubscribe();
-      throw error;
-    }
-    return {
-      collections: () => listCollections(z),
-      refresh: () => enqueue(refresh),
-      open(paperId, resultId) {
-        if (attached) void reveal(z, paperId, resultId, () => attached).catch(report);
-      },
-      dispose() {
-        if (!attached) return queue;
-        attached = false;
-        unsubscribe();
-        try {
-          z.Notifier.unregisterObserver(observer);
-        } catch (error) {
-          report(error);
-        }
-        pending.clear();
-        touches.clear();
-        clear();
-        collectionIDs.clear();
-        itemIDs.clear();
-        resultIDs.clear();
-        attachmentIDs.clear();
-        trashed.clear();
-        return queue;
-      }
-    };
+    return { directory, validateRoot, list, read, save };
   }
 
   // docs/storage.schema.json
@@ -1707,13 +1353,13 @@
 
   // src/research/database.ts
   var kinds = ["projects", "papers", "tasks", "candidates", "results", "sessions"];
-  function rowsOf(s, compare) {
+  function rowsOf(s, compare2) {
     const rows = /* @__PURE__ */ new Map();
     for (const kind of kinds) {
-      if (s[kind] === compare?.[kind]) continue;
-      const retained = compare && kind === "candidates" && compare.candidates.length !== s.candidates.length ? new Set(compare.candidates) : void 0;
+      if (s[kind] === compare2?.[kind]) continue;
+      const retained = compare2 && kind === "candidates" && compare2.candidates.length !== s.candidates.length ? new Set(compare2.candidates) : void 0;
       s[kind].forEach((record2, index) => {
-        if (record2 === compare?.[kind][index] || retained?.has(record2)) return;
+        if (record2 === compare2?.[kind][index] || retained?.has(record2)) return;
         const identity = "id" in record2 ? record2.id : "paperId" in record2 ? [record2.projectId, record2.paperId] : index;
         const pair = "projectId" in record2 && record2.paperId ? JSON.stringify([record2.projectId, record2.paperId]) : null;
         rows.set(JSON.stringify([kind, identity]), [kind, JSON.stringify(record2), pair]);
@@ -1856,6 +1502,47 @@
     state.revision++;
     await p.create(state);
   }
+  async function switchGeneration(env2, incoming, before) {
+    const p = paths(env2);
+    validateSnapshot(incoming);
+    assertState(incoming);
+    check(!incoming.focus);
+    const next = copy(incoming);
+    next.settings.notes = false;
+    next.settings.tags = false;
+    next.revision = Math.max(before?.revision ?? 0, next.revision) + 1;
+    assertState(next);
+    if (!await p.io.exists(p.root)) await p.io.makeDirectory(p.root, { ignoreExisting: false });
+    const marker = await p.io.exists(p.marker) ? await p.io.readUTF8(p.marker) : null;
+    if (before) {
+      const file = await p.location();
+      const db = await p.connect(file);
+      try {
+        check(!before.focus && JSON.stringify(await readState(db)) === JSON.stringify(before), "Workspace changed");
+      } finally {
+        await db.close();
+      }
+    } else {
+      let readable = false;
+      try {
+        const db = await p.connect(await p.location());
+        try {
+          await readState(db);
+          readable = true;
+        } finally {
+          await db.close();
+        }
+      } catch {
+      }
+      check(!readable, "Workspace is readable again");
+    }
+    check((await p.io.exists(p.marker) ? await p.io.readUTF8(p.marker) : null) === marker);
+    await p.create(next);
+    return async () => {
+      if (marker === null) await p.io.remove(p.marker, { ignoreAbsent: true });
+      else await p.io.writeUTF8(p.marker, marker, { tmpPath: p.marker + ".tmp", flush: true });
+    };
+  }
   async function openStore(env2) {
     const p = paths(env2);
     if (!await p.io.exists(p.marker)) {
@@ -1948,12 +1635,15 @@
         }
       }
     }
-    async function backup(target) {
+    async function capture() {
       await verifyLocation();
       const persisted = await readState(db);
       check(JSON.stringify(persisted) === JSON.stringify(state), "工作台数据已更改，保留原备份");
       const saved = state.focus ? transition(state, { type: "stop", id: state.focus.taskId }, Date.now()) : state;
-      await p.save(target, { format: "taskflow-research", schema: storageSchema, savedAt: Date.now(), state: saved });
+      return { format: "taskflow-research", schema: storageSchema, savedAt: Date.now(), state: copy(saved) };
+    }
+    async function backup(target) {
+      await p.save(target, await capture());
     }
     return {
       snapshot,
@@ -1968,6 +1658,14 @@
         const queued = copy(command);
         const at = Date.now();
         return enqueue(() => apply(queued, at));
+      },
+      async capture() {
+        let result;
+        await enqueue(async () => {
+          result = await capture();
+        });
+        check(result);
+        return result;
       },
       backup: () => enqueue(() => backup(p.manual)),
       close() {
@@ -1986,6 +1684,785 @@
           });
         }
         return closing;
+      }
+    };
+  }
+
+  // src/host/archives.ts
+  function parseArchive(files) {
+    check(Object.keys(files).length === 1 && Object.hasOwn(files, "backup.json"));
+    const b = JSON.parse(files["backup.json"]);
+    fields("backup", b);
+    check(b.format === "taskflow-research" && b.schema === storageSchema && Number.isSafeInteger(b.savedAt) && b.savedAt >= 0 && b.savedAt <= 864e13);
+    validateSnapshot(b.state);
+    assertState(b.state);
+    check(b.state.focus === null);
+    return b;
+  }
+  function archives(host, version2, db, failed) {
+    const z = host.Zotero;
+    const options = { plugin: "TaskFlow", addonId: "taskflow@groele.org", version: version2, host, sources: () => [] };
+    const core = createBackup(options);
+    const { digest } = backupPaths(options);
+    const prefix = "extensions.taskflow.backup.";
+    const get = (key) => z.Prefs.get(prefix + key, true);
+    const set = (key, value) => z.Prefs.set(prefix + key, value, true);
+    const settings = () => {
+      const p = JSON.parse(get("policy") || "{}");
+      return {
+        root: typeof p.root === "string" ? p.root : "",
+        auto: p.auto !== false,
+        hours: [6, 12, 24].includes(p.hours) ? p.hours : 24,
+        keep: [7, 11, 30].includes(p.keep) ? p.keep : 11
+      };
+    };
+    const payload = (b) => ({ "backup.json": JSON.stringify(b, null, 2) + "\n" });
+    async function configure(p) {
+      check(!get("pending"));
+      const old = settings();
+      if (p.root !== old.root) await core.validateRoot(p.root);
+      set("policy", JSON.stringify(p));
+      if (old.root !== p.root) set("last", "");
+    }
+    let busy;
+    let stopped = false;
+    let timer;
+    async function run(work) {
+      check(!busy && !stopped);
+      try {
+        busy = work();
+        return await busy;
+      } finally {
+        busy = void 0;
+      }
+    }
+    async function save(auto = false) {
+      return run(async () => {
+        const p = settings();
+        const last = JSON.parse(get("last") || "{}");
+        const now = Date.now();
+        if (auto && (!p.auto || get("pending") || now >= last.time && now - last.time < p.hours * 36e5)) return;
+        const b = await db().capture();
+        if (auto && !b.state.revision && !b.state.tasks.length) return;
+        const hash = (await digest(JSON.stringify(b.state))).sha256;
+        if (auto && last.hash === hash && last.id) {
+          const old = await core.read(p.root, last.id).then(parseArchive).catch(() => void 0);
+          if (old && JSON.stringify(old.state) === JSON.stringify(b.state)) {
+            set("last", JSON.stringify({ ...last, time: now }));
+            return;
+          }
+        }
+        const folder = await core.save(p.root, payload(b), auto ? "auto" : "manual", p.keep);
+        set("last", JSON.stringify({ time: now, id: host.PathUtils.filename(folder), hash }));
+        if (!auto || !["restored", "rejected"].includes(get("status"))) set("status", "saved");
+      });
+    }
+    async function schedule() {
+      if (stopped) return;
+      try {
+        if (!busy && !failed()) await save(true);
+      } catch (error) {
+        z.logError(error);
+        set("status", "error");
+      } finally {
+        if (!stopped) timer = setTimeout(schedule, 15 * 60 * 1e3);
+      }
+    }
+    async function request(id, confirm) {
+      return run(async () => {
+        const p = settings();
+        const files = await core.read(p.root, id);
+        const incoming = parseArchive(files);
+        if (!confirm(incoming)) return false;
+        let previous = "";
+        if (!failed()) {
+          check(!db().snapshot().focus);
+          const current = await db().capture();
+          check(!db().snapshot().focus && current.state.revision === db().snapshot().revision);
+          const dir = await core.save(p.root, payload(current), "pre-restore", p.keep);
+          previous = host.PathUtils.filename(dir);
+        }
+        set("pending", JSON.stringify({ id, previous, root: p.root, hash: (await digest(files["backup.json"])).sha256 }));
+        return true;
+      });
+    }
+    async function pending(env2) {
+      const raw = get("pending");
+      if (!raw) return;
+      set("pending", "");
+      try {
+        const { id, previous, root, hash } = JSON.parse(raw);
+        check(root === settings().root && typeof previous === "string");
+        const files = await core.read(root, id);
+        const b = parseArchive(files);
+        check((await digest(files["backup.json"])).sha256 === hash);
+        const before = previous ? parseArchive(await core.read(root, previous)).state : null;
+        return await switchGeneration(env2, b.state, before);
+      } catch (e) {
+        z.logError(e);
+        set("status", "rejected");
+      }
+    }
+    return {
+      settings,
+      configure,
+      request,
+      pending,
+      directory: () => core.directory(settings().root),
+      async reveal() {
+        const root = await core.validateRoot(settings().root);
+        await z.launchFile(core.directory(root));
+      },
+      list: () => core.list(settings().root),
+      verify: async (id) => parseArchive(await core.read(settings().root, id)),
+      save: () => save(false),
+      cancel: () => set("pending", ""),
+      status: () => get("pending") ? "pending" : get("status") || "",
+      outcome: (ok) => set("status", ok ? "restored" : "rejected"),
+      start() {
+        if (!stopped && timer === void 0) timer = setTimeout(schedule, 15e3);
+      },
+      async stop() {
+        stopped = true;
+        clearTimeout(timer);
+        await busy?.catch(() => {
+        });
+      }
+    };
+  }
+
+  // src/library/records.ts
+  function ref(item) {
+    if (!(Number(item?.libraryID) > 0) || !item?.key) throw new Error("Missing Zotero identity");
+    return String(item.libraryID) + ":" + item.key;
+  }
+  function lookup(table, id) {
+    const [lib, key] = id.split(":");
+    return table.getByLibraryAndKey(Number(lib), key);
+  }
+  function serializePaper(item) {
+    const paper = item.topLevelItem || item;
+    const author = paper.getField?.("firstCreator") || paper.getCreators?.()[0]?.lastName || "";
+    const date = String(paper.getField?.("date") || "");
+    return {
+      id: ref(paper),
+      title: String(paper.getField?.("title") || paper.getDisplayTitle?.() || "").trim() || paper.key,
+      author: String(author),
+      year: date.match(/\b\d{4}\b/)?.[0] || "",
+      missing: !!paper.deleted
+    };
+  }
+  function listCollections(z) {
+    const libs = z.Libraries.getAll?.() || [{ libraryID: z.Libraries.userLibraryID }];
+    const result = [];
+    for (const lib of libs) {
+      if (!lib.libraryID) continue;
+      const paths2 = [];
+      for (const c of z.Collections.getByLibrary(lib.libraryID, true)) {
+        if (c.deleted) continue;
+        paths2.length = Math.max(0, c.level || 0);
+        paths2.push(c.name);
+        const path = (libs.length > 1 && lib.name ? [lib.name, ...paths2] : paths2).join(" / ");
+        result.push({ id: ref(c), name: path });
+      }
+    }
+    return result;
+  }
+  function resultLink(child) {
+    if (!child || child.deleted || child.parentItem?.deleted || child.topLevelItem?.deleted || !child.topLevelItem?.isRegularItem?.()) return null;
+    const note = child.isNote?.();
+    if (!note && !child.isAnnotation?.()) return null;
+    const title2 = note ? child.getNoteTitle?.() : child.annotationText || child.annotationComment || child.annotationPageLabel;
+    return {
+      id: ref(child),
+      paperId: ref(child.topLevelItem),
+      title: String(title2 || "").trim().slice(0, 180) || child.key,
+      kind: note ? "note" : "annotation",
+      createdAt: Date.parse(String(child.dateAdded || "").replace(" ", "T") + "Z") || Date.now()
+    };
+  }
+  function* childResults(z, item, attachments) {
+    for (const note of item.getNotes?.() || []) yield z.Items.get(note);
+    for (const id of item.getAttachments?.() || []) {
+      const attachment = z.Items.get(id);
+      if (!attachment || attachment.deleted || !attachment.isFileAttachment?.()) continue;
+      attachments.set(attachment.id, ref(item));
+      for (const child of attachment.getAnnotations()) yield child;
+    }
+  }
+  async function reveal(z, paperId, resultId, active) {
+    const library = z.Libraries.get?.(Number(paperId.split(":")[0]));
+    await library?.waitForDataLoad?.("item");
+    if (!active()) return;
+    const item = lookup(z.Items, paperId);
+    if (!item || item.deleted) throw new Error("Zotero item unavailable");
+    const pane = z.getActiveZoteroPane?.() || z.getMainWindow()?.ZoteroPane;
+    if (resultId) {
+      const child = lookup(z.Items, resultId);
+      if (!child || child.deleted || ref(child.topLevelItem) !== paperId) throw new Error("Zotero result unavailable");
+      if (child.isNote?.()) return pane.openNote(child.id);
+      if (child.isAnnotation?.()) return z.Reader.open(child.parentItemID, { annotationID: child.key });
+    }
+    const best = await item.getBestAttachment?.();
+    if (!active()) return;
+    if (best && !best.deleted) return pane.viewAttachment(best.id);
+    return pane.selectItem(item.id);
+  }
+
+  // src/library/collection-scan.ts
+  function samePaper(a, b) {
+    return !!a && a.title === b.title && a.author === b.author && a.year === b.year && !!a.missing === !!b.missing;
+  }
+  function collectionScanner(z, store, itemIDs, collectionIDs, current, active, prepare) {
+    const loaded = /* @__PURE__ */ new Map();
+    function inspect(members, child, recent) {
+      const paper = child.topLevelItem || child;
+      if (child.deleted || paper.deleted || !paper.isRegularItem?.()) {
+        members.delete(child.id);
+        return;
+      }
+      const key = ref(paper);
+      const entry = recent.get(key) || serializePaper(paper);
+      recent.set(key, entry);
+      itemIDs.set(paper.id, entry.id);
+      members.set(child.id, entry);
+    }
+    function read(key, recent, changes) {
+      const collection = lookup(z.Collections, key);
+      if (!collection || collection.deleted) {
+        loaded.delete(key);
+        return /* @__PURE__ */ new Map();
+      }
+      collectionIDs.set(collection.id, key);
+      const previous = loaded.get(key);
+      if (previous && changes) {
+        if (!changes.has(key)) return previous;
+        const touched = changes.get(key);
+        if (touched && typeof collection.hasItem === "function") {
+          for (const id of touched) {
+            if (collection.hasItem(id)) {
+              const item = z.Items.get(id);
+              if (!item) throw new Error("Zotero collection member unavailable");
+              inspect(previous, item, recent);
+            } else previous.delete(id);
+          }
+          return previous;
+        }
+      }
+      const members = /* @__PURE__ */ new Map();
+      for (const child of collection.getChildItems(false)) inspect(members, child, recent);
+      loaded.set(key, members);
+      return members;
+    }
+    async function scan(projects, changes) {
+      if (!active()) return;
+      const linked2 = new Set(current().projects.flatMap((p) => p.collections));
+      for (const key of loaded.keys()) if (!linked2.has(key)) loaded.delete(key);
+      for (const [cid, key] of collectionIDs) if (!linked2.has(key)) collectionIDs.delete(cid);
+      const keys2 = new Set(projects.flatMap((p) => p.collections));
+      await prepare(keys2);
+      if (!active()) return;
+      const snapshot = current();
+      const known = new Map(snapshot.papers.map((p) => [p.id, p]));
+      const recent = /* @__PURE__ */ new Map();
+      const members = /* @__PURE__ */ new Map();
+      const failed = /* @__PURE__ */ new Set();
+      const failures = [];
+      for (const key of keys2) {
+        try {
+          members.set(key, read(key, recent, changes));
+        } catch (error) {
+          loaded.delete(key);
+          failed.add(key);
+          failures.push(error);
+        }
+      }
+      const candidatesByProject = /* @__PURE__ */ new Map();
+      for (const candidate of snapshot.candidates) {
+        const group = candidatesByProject.get(candidate.projectId) || /* @__PURE__ */ new Set();
+        group.add(candidate.paperId);
+        candidatesByProject.set(candidate.projectId, group);
+      }
+      const tasksByProject = /* @__PURE__ */ new Map();
+      for (const task of snapshot.tasks) {
+        if (!task.paperId) continue;
+        const group = tasksByProject.get(task.projectId) || /* @__PURE__ */ new Set();
+        group.add(task.paperId);
+        tasksByProject.set(task.projectId, group);
+      }
+      for (const project of projects) {
+        if (!active()) return;
+        const state = current();
+        const latest = state.projects.find((p) => p.id === project.id);
+        if (!latest || JSON.stringify(latest.collections) !== JSON.stringify(project.collections)) continue;
+        if (latest.collections.some((key) => failed.has(key))) continue;
+        const pending = new Set(latest.pendingCollections);
+        const baseline = /* @__PURE__ */ new Set();
+        const papers = /* @__PURE__ */ new Map();
+        for (const key of latest.collections) {
+          for (const old of members.get(key).values()) {
+            const paper = recent.get(old.id) || known.get(old.id) || old;
+            papers.set(paper.id, paper);
+            if (pending.has(key)) baseline.add(paper.id);
+          }
+        }
+        if (!pending.size) {
+          const assigned = tasksByProject.get(latest.id) || /* @__PURE__ */ new Set();
+          const candidates = candidatesByProject.get(latest.id) || /* @__PURE__ */ new Set();
+          let changed = false;
+          for (const [id, paper] of papers) {
+            if (!samePaper(known.get(id), paper) || !assigned.has(id) && !paper.missing && !candidates.delete(id)) {
+              changed = true;
+              break;
+            }
+          }
+          if (!changed && !candidates.size) continue;
+        }
+        await store.dispatch({
+          type: "scan",
+          projectId: latest.id,
+          initial: !!pending.size,
+          expectedCollections: latest.collections,
+          baselineIds: [...baseline],
+          papers: [...papers.values()]
+        });
+      }
+      if (failures.length) throw new AggregateError(failures, "Some linked collections are unavailable");
+    }
+    return { scan, clear: () => loaded.clear() };
+  }
+
+  // src/library/writeback.ts
+  function receiptKey(paperId) {
+    return "extensions.taskflow.workspace.links." + paperId.replace(":", ".");
+  }
+  function readReceipt(z, paperId) {
+    const raw = z.Prefs.get(receiptKey(paperId), true);
+    if (!raw) return {};
+    const receipt = JSON.parse(raw);
+    if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) throw new Error("Invalid TaskFlow receipt");
+    return receipt;
+  }
+  function record(z, paperId, receipt) {
+    z.Prefs.set(receiptKey(paperId), JSON.stringify(receipt), true);
+  }
+  function isManaged(z, paperId, noteId) {
+    return readReceipt(z, paperId).note?.id === noteId;
+  }
+  var labels = {
+    todo: ["待阅读", "To read"],
+    skim: ["泛读", "Skimming"],
+    deep: ["精读", "Deep reading"],
+    done: ["已完成", "Done"]
+  };
+  var entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  var escape = (s) => s.replace(/[&<>"']/g, (char) => entities[char]);
+  function progress(state, tasks, lang) {
+    const projectNames = new Map(state.projects.map((p) => [p.id, p.name]));
+    const lines = tasks.map((task) => {
+      const project = projectNames.get(task.projectId);
+      const label = (project ? project + " · " : "") + task.title;
+      const date = task.due ? " · " + task.due : "";
+      return "<li>" + escape(label) + " — " + labels[task.stage][lang] + escape(date) + "</li>";
+    });
+    return "<h2>Zotero TaskFlow · " + (lang ? "Reading progress" : "研读进度") + "</h2><ul>" + lines.join("") + "</ul>";
+  }
+  async function writeNote(z, item, receipt, html2) {
+    const paperId = ref(item);
+    const checksum = (text) => z.Utilities.Internal.md5(text);
+    const previous = receipt.note;
+    let note;
+    if (receipt.creating) throw new Error("Unconfirmed previous note save. Refusing to duplicate it.");
+    if (previous) {
+      note = lookup(z.Items, previous.id);
+      if (!note || note.deleted || !note.isNote?.() || note.libraryID !== item.libraryID || note.parentItemID !== item.id || !note.isEditable?.() || checksum(note.getNote()) !== previous.checksum) {
+        throw new Error("TaskFlow note is missing, edited or read-only");
+      }
+      if (note.getNote() === html2) return;
+    } else {
+      note = new z.Item("note");
+      note.libraryID = item.libraryID;
+      note.parentID = item.id;
+    }
+    const old = previous ? note.getNote() : "";
+    note.setNote(html2);
+    const expected = note.getNote();
+    const hash = checksum(expected);
+    if (!previous) {
+      receipt.creating = true;
+      record(z, paperId, receipt);
+    }
+    try {
+      await note.saveTx();
+    } catch (error) {
+      if (!previous && (!note.key || !lookup(z.Items, ref(note)))) {
+        delete receipt.creating;
+        record(z, paperId, receipt);
+      }
+      if (previous && note.getNote() === expected) note.setNote(old);
+      throw error;
+    }
+    delete receipt.creating;
+    receipt.note = { id: ref(note), checksum: hash };
+    record(z, paperId, receipt);
+  }
+  var statuses = ["TaskFlow · To read", "TaskFlow · Reading", "TaskFlow · Done"];
+  async function writeTag(z, item, receipt, tasks) {
+    const tag = statuses[tasks.every((t) => t.stage === "done") ? 2 : tasks.some((t) => t.stage === "skim" || t.stage === "deep" || t.stage === "done") ? 1 : 0];
+    const previous = receipt.tag;
+    const remove = previous && previous !== tag && statuses.includes(previous) && item.hasTag(previous);
+    const add = !item.hasTag(tag);
+    if (!remove && !add) return;
+    if (remove) item.removeTag(previous);
+    if (add) item.addTag(tag);
+    try {
+      await item.saveTx();
+    } catch (error) {
+      if (remove) item.addTag(previous);
+      if (add) item.removeTag(tag);
+      throw error;
+    }
+    receipt.tag = add ? tag : void 0;
+    record(z, ref(item), receipt);
+  }
+  async function writeProgress(z, state, ids, active) {
+    if (!state.settings.tags && !state.settings.notes) return;
+    const grouped = /* @__PURE__ */ new Map();
+    for (const task of state.tasks) {
+      if (!task.paperId || !ids.has(task.paperId)) continue;
+      const list = grouped.get(task.paperId) || [];
+      list.push(task);
+      grouped.set(task.paperId, list);
+    }
+    const failures = [];
+    for (const [paperId, tasks] of grouped) {
+      if (!active()) return;
+      try {
+        const item = lookup(z.Items, paperId);
+        if (!item || item.deleted) continue;
+        if (!item.isEditable?.()) throw new Error("Read-only Zotero item");
+        const receipt = readReceipt(z, paperId);
+        if (state.settings.notes) {
+          try {
+            await writeNote(z, item, receipt, progress(state, tasks, z.locale?.startsWith("zh") ? 0 : 1));
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+        if (active() && state.settings.tags) {
+          if (item.deleted || !item.isEditable?.()) throw new Error("Read-only Zotero item");
+          await writeTag(z, item, receipt, tasks);
+        }
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, "TaskFlow writeback failed. Check permissions and note edits, then refresh.");
+  }
+
+  // src/library/connect.ts
+  function linked(state) {
+    const ids = /* @__PURE__ */ new Set();
+    for (const task of state.tasks) if (task.paperId) ids.add(task.paperId);
+    return ids;
+  }
+  function taskIndex(state) {
+    const names = new Map(state.projects.map((p) => [p.id, p.name]));
+    return new Map(state.tasks.map((task) => [
+      task.id,
+      JSON.stringify([task.stage, task.title, task.due, names.get(task.projectId)])
+    ]));
+  }
+  function connect(z, store, onError) {
+    let current = store.snapshot();
+    let papersById = new Map(current.papers.map((p) => [p.id, p]));
+    let attached = true;
+    let queue = Promise.resolve();
+    function report(error) {
+      z.logError?.(error);
+      if (attached && onError) {
+        try {
+          onError(error);
+        } catch (err) {
+          z.logError?.(err);
+        }
+      }
+    }
+    function enqueue(callback) {
+      const result = queue.then(() => attached ? callback() : void 0);
+      queue = result.catch(report);
+      return result;
+    }
+    const collectionIDs = /* @__PURE__ */ new Map();
+    const itemIDs = /* @__PURE__ */ new Map();
+    const resultIDs = /* @__PURE__ */ new Map();
+    const attachmentIDs = /* @__PURE__ */ new Map();
+    const trashed = /* @__PURE__ */ new Set();
+    async function prepare(ids) {
+      const libs = new Set(Array.from(ids, (id) => Number(id.split(":")[0])));
+      for (const libraryID of libs) {
+        if (!attached) return;
+        const library = z.Libraries.get?.(libraryID);
+        if (library) await library.waitForDataLoad?.("item");
+      }
+    }
+    const { scan, clear } = collectionScanner(z, store, itemIDs, collectionIDs, () => current, () => attached, prepare);
+    async function update(id, taskId) {
+      if (!attached) return;
+      const child = z.Items.get(Number(id));
+      if (!child || child.deleted) return;
+      if (child.isRegularItem?.()) {
+        if (!papersById.has(ref(child))) return;
+        const paper = serializePaper(child);
+        const previous = papersById.get(paper.id);
+        if (previous) {
+          if (!previous.missing && previous.title === paper.title && previous.author === paper.author && previous.year === paper.year) return;
+          itemIDs.set(child.id, paper.id);
+          await store.dispatch({ type: "paper", paper });
+        }
+        return;
+      }
+      const result = resultLink(child);
+      const old = current.results.find((r) => r.id === ref(child));
+      if (old && old.paperId !== result?.paperId) {
+        await store.dispatch({ type: "history", results: [], removeIds: [old.id] });
+      }
+      if (!attached || !result || !current.tasks.some((t) => t.paperId === result.paperId)) return;
+      resultIDs.set(child.id, result.id);
+      if (result.kind === "annotation") attachmentIDs.set(child.parentItemID, result.paperId);
+      if (old?.title === result.title && old.paperId === result.paperId) return;
+      if (result.kind === "note" && isManaged(z, result.paperId, result.id)) return;
+      await store.dispatch({ type: "result", result: { ...result, taskId }, historical: !taskId });
+    }
+    async function reconcile(ids) {
+      if (!ids.size) return;
+      await prepare(ids);
+      const known = new Map(current.papers.map((p) => [p.id, p]));
+      const history = [];
+      const remove = /* @__PURE__ */ new Set();
+      const existing = /* @__PURE__ */ new Map();
+      for (const result of current.results) {
+        if (!ids.has(result.paperId)) continue;
+        const records = existing.get(result.paperId) || [];
+        records.push(result);
+        existing.set(result.paperId, records);
+      }
+      const recordsById = new Map(current.results.map((r) => [r.id, r]));
+      for (const id of ids) {
+        if (!attached) return;
+        const paper = known.get(id);
+        if (!paper) continue;
+        const item = lookup(z.Items, id);
+        if (!item || item.deleted) {
+          if (!paper.missing) await store.dispatch({ type: "paper", paper: { ...paper, missing: true } });
+          continue;
+        }
+        itemIDs.set(item.id, id);
+        const metadata = serializePaper(item);
+        if (paper.missing || paper.title !== metadata.title || paper.author !== metadata.author || paper.year !== metadata.year) {
+          await store.dispatch({ type: "paper", paper: metadata });
+        }
+        for (const previous of existing.get(id) || []) {
+          const child = lookup(z.Items, previous.id);
+          if (!child || child.deleted || child.parentItem?.deleted || !child.topLevelItem || ref(child.topLevelItem) !== id) remove.add(previous.id);
+        }
+        for (const child of childResults(z, item, attachmentIDs)) {
+          if (!attached) return;
+          const result = resultLink(child);
+          if (!result) continue;
+          resultIDs.set(child.id, result.id);
+          const prior = recordsById.get(result.id);
+          if (prior && prior.paperId !== result.paperId) remove.add(result.id);
+          if (prior?.title === result.title && !remove.has(result.id)) continue;
+          if (result.kind === "note" && isManaged(z, id, result.id)) continue;
+          history.push(result);
+        }
+      }
+      if (attached && (history.length || remove.size)) {
+        await store.dispatch({ type: "history", results: history, removeIds: [...remove] });
+      }
+    }
+    async function write2(ids) {
+      if (!attached || !ids.size) return;
+      const state = current;
+      await writeProgress(z, state, ids, () => attached && state.settings.notes === current.settings.notes && state.settings.tags === current.settings.tags);
+    }
+    async function refresh() {
+      await scan(current.projects);
+      const ids = linked(current);
+      await reconcile(ids);
+      await write2(ids);
+    }
+    const unsubscribe = store.subscribe((next) => {
+      const old = current;
+      current = next;
+      papersById = new Map(next.papers.map((p) => [p.id, p]));
+      if (!attached) return;
+      const previous = new Map(old.projects.map((p) => [p.id, JSON.stringify(p.collections)]));
+      const changed = next.projects.filter((p) => JSON.stringify(p.collections) !== previous.get(p.id));
+      if (changed.length) void enqueue(() => scan(changed));
+      const existing = linked(old);
+      const incoming = new Set([...linked(next)].filter((id) => !existing.has(id)));
+      if (incoming.size) void enqueue(() => reconcile(incoming));
+      if (!next.settings.notes && !next.settings.tags) return;
+      const all = old.settings.notes !== next.settings.notes || old.settings.tags !== next.settings.tags;
+      const before = taskIndex(old);
+      const after = taskIndex(next);
+      const dirty = /* @__PURE__ */ new Set();
+      for (const t of next.tasks) {
+        if (t.paperId && (all || before.get(t.id) !== after.get(t.id))) dirty.add(t.paperId);
+      }
+      if (dirty.size) void enqueue(() => write2(dirty));
+    });
+    const pending = /* @__PURE__ */ new Set();
+    const touches = /* @__PURE__ */ new Map();
+    let fullRefresh = false;
+    function requestScan(projects, force = true, history = false) {
+      if (!projects.length && !history) return;
+      const scheduled = pending.size > 0 || fullRefresh;
+      fullRefresh ||= history;
+      for (const project of projects) {
+        pending.add(project.id);
+        if (force) for (const key of project.collections) touches.set(key, null);
+      }
+      if (!scheduled) void enqueue(async () => {
+        const work = current.projects.filter((p) => pending.has(p.id));
+        const changes = new Map(touches);
+        const includeHistory = fullRefresh;
+        fullRefresh = false;
+        pending.clear();
+        touches.clear();
+        await scan(work, changes);
+        if (includeHistory) await reconcile(linked(current));
+      });
+    }
+    function notify(event, type2, ids = [], extra = {}) {
+      if (!attached) return;
+      ids = ids || [];
+      if (type2 === "collection" || type2 === "collection-item") {
+        if (!current.projects.length) return;
+        const keys2 = /* @__PURE__ */ new Set();
+        for (const id of ids) {
+          const [cid, member] = String(id).split("-").map(Number);
+          const cached = collectionIDs.get(cid);
+          if (cached) {
+            keys2.add(cached);
+            if (type2 === "collection" && event === "delete") collectionIDs.delete(cid);
+          } else {
+            const c = z.Collections.get(cid);
+            if (c) {
+              const key2 = ref(c);
+              keys2.add(key2);
+              if (current.projects.some((p) => p.collections.includes(key2))) collectionIDs.set(cid, key2);
+            }
+          }
+          const key = cached || collectionIDs.get(cid);
+          if (!key || !current.projects.some((p) => p.collections.includes(key))) continue;
+          if (type2 !== "collection-item" || !member) touches.set(key, null);
+          else if (touches.get(key) !== null) {
+            const touched = touches.get(key) || /* @__PURE__ */ new Set();
+            touched.add(member);
+            touches.set(key, touched);
+          }
+        }
+        const affected = current.projects.filter((p) => !ids.length || p.collections.some((id) => keys2.has(id)));
+        requestScan(affected, !ids.length);
+        return;
+      }
+      if (type2 !== "item") return;
+      if (!ids.length || event === "refresh") {
+        requestScan(current.projects, true, true);
+        return;
+      }
+      if (!current.papers.length) return;
+      const focusId = event === "add" ? current.focus?.taskId ?? void 0 : void 0;
+      void enqueue(async () => {
+        const affected = /* @__PURE__ */ new Set();
+        const removeResults = /* @__PURE__ */ new Set();
+        const projectIds = /* @__PURE__ */ new Set();
+        const taskPapers = linked(current);
+        const resultKeys = new Set(current.results.map((r) => r.id));
+        for (const id of ids) {
+          if (!attached) return;
+          const numeric = Number(id);
+          if (event === "delete" || event === "trash") {
+            const metadata = extra?.[id]?.old || extra?.[id];
+            const key = metadata?.key && metadata.libraryID ? ref(metadata) : itemIDs.get(numeric) || resultIDs.get(numeric);
+            const parent = attachmentIDs.get(numeric);
+            if (parent) affected.add(parent);
+            if (key && resultKeys.has(key)) removeResults.add(key);
+            if (key && taskPapers.has(key)) affected.add(key);
+            if (key && papersById.has(key)) {
+              for (const c of current.candidates) if (c.paperId === key) projectIds.add(c.projectId);
+            }
+            if (event === "trash" && key && papersById.has(key)) trashed.add(numeric);
+            if (event === "delete") {
+              trashed.delete(numeric);
+              itemIDs.delete(numeric);
+              resultIDs.delete(numeric);
+              attachmentIDs.delete(numeric);
+            }
+          } else {
+            const item = z.Items.get(numeric);
+            if (!item || item.deleted) continue;
+            if (item.isRegularItem?.()) {
+              const paper = papersById.get(ref(item));
+              if (!paper) continue;
+              if (trashed.delete(numeric) || paper.missing || !itemIDs.has(numeric)) {
+                if (taskPapers.has(paper.id)) affected.add(paper.id);
+                for (const cid of item.getCollections?.() || []) {
+                  const key = collectionIDs.get(cid);
+                  if (key) {
+                    for (const p of current.projects) if (p.collections.includes(key)) projectIds.add(p.id);
+                  }
+                }
+              }
+            }
+            if (item.isAttachment?.() && item.topLevelItem?.isRegularItem?.()) {
+              const parent = ref(item.topLevelItem);
+              if (taskPapers.has(parent)) affected.add(parent);
+            }
+            await update(String(id), focusId);
+          }
+        }
+        if (attached && removeResults.size) {
+          await store.dispatch({ type: "history", results: [], removeIds: [...removeResults] });
+        }
+        requestScan(current.projects.filter((p) => projectIds.has(p.id)));
+        await reconcile(affected);
+      });
+    }
+    let observer;
+    try {
+      observer = z.Notifier.registerObserver({ notify }, ["collection", "collection-item", "item"], "taskflow-research");
+    } catch (error) {
+      unsubscribe();
+      throw error;
+    }
+    return {
+      collections: () => listCollections(z),
+      refresh: () => enqueue(refresh),
+      open(paperId, resultId) {
+        if (attached) void reveal(z, paperId, resultId, () => attached).catch(report);
+      },
+      dispose() {
+        if (!attached) return queue;
+        attached = false;
+        unsubscribe();
+        try {
+          z.Notifier.unregisterObserver(observer);
+        } catch (error) {
+          report(error);
+        }
+        pending.clear();
+        touches.clear();
+        clear();
+        collectionIDs.clear();
+        itemIDs.clear();
+        resultIDs.clear();
+        attachmentIDs.clear();
+        trashed.clear();
+        return queue;
       }
     };
   }
@@ -2678,6 +3155,7 @@ ${quickStyle}
       if (!store || stopped) throw new Error("TaskFlow unavailable");
       return store;
     };
+    const archive = archives({ Zotero, IOUtils, PathUtils }, version, db, () => failed);
     function openWindow(mode = "main", owner = Zotero.getMainWindow()) {
       if (stopped) return;
       if (!store) {
@@ -2715,6 +3193,7 @@ ${quickStyle}
     const app = {
       version,
       openWindow,
+      archive,
       switchWorkspace: (source, navigation) => workspace.move(source, navigation),
       navigation: (view) => workspace.navigation(view),
       workspaceReady: (view) => {
@@ -2740,7 +3219,10 @@ ${quickStyle}
       },
       collections: () => library?.collections() ?? [],
       open: (paperId, resultId) => library ? library.open(paperId, resultId) : libraryError(),
-      backup: () => db().backup(),
+      async backup() {
+        await db().backup();
+        await archive.save();
+      },
       unavailable: () => failed,
       async restore() {
         if (!failed || stopped) throw Error("Recovery unavailable");
@@ -2806,12 +3288,26 @@ ${quickStyle}
       }
     }
     async function startData() {
-      const opened = await openStore(env);
+      const undo = await archive.pending(env);
+      let switched = !!undo;
+      let opened;
+      try {
+        opened = await openStore(env);
+      } catch (e) {
+        if (!undo) throw e;
+        await undo();
+        switched = false;
+        archive.outcome(false);
+        log(e);
+        opened = await openStore(env);
+      }
+      if (switched) archive.outcome(true);
       if (stopped) {
         await opened.close();
         return;
       }
       store = opened;
+      archive.start();
       windowed = !!opened.snapshot().settings.windowed;
       try {
         library = connect(Zotero, opened, libraryError);
@@ -2857,6 +3353,7 @@ ${quickStyle}
     async function shutdown() {
       stopped = true;
       await app.ready?.catch(log);
+      await archive.stop();
       workspace.closeAll();
       if (companion && !companion.closed) companion.close();
       companion = void 0;

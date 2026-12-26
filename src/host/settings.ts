@@ -1,6 +1,9 @@
+import { mountArchive } from './archive-controls'
+import type { ArchiveService } from './archives'
 import type { State, WorkbenchAPI } from '../research/contract'
 
 type SettingsApp = WorkbenchAPI & {
+  archive?: ArchiveService
   version: string
   ready: Promise<void>
   unavailable(): boolean
@@ -142,7 +145,8 @@ async function init(w: SettingsWindow) {
   }
   bind('windowed', () => app.dispatch({type:'layout',windowed:input('windowed').checked}), 'saving', 'layout-saved', 'save-failed')
   bind('reset', () => app.dispatch({ type: 'settings', notes: false, tags: false }), 'saving', 'reset-done', 'save-failed')
-  bind('backup', () => app.backup(), 'backing', 'backed', 'backup-failed')
+  const refreshArchive = app.archive ? mountArchive(w, app.archive, signal) : undefined
+  bind('backup', async () => { await app.backup(); await refreshArchive?.() }, 'backing', 'backed', 'backup-failed')
   bind('restore', () => app.restore(), 'recovering', 'recovered', 'restore-failed')
   bind('retry', () => app.refresh(), 'retrying', 'refreshed', 'sync-error')
   for (const mode of ['main', 'companion'] as const) {

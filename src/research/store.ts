@@ -95,7 +95,48 @@ export async function restoreStore(env: Environment): Promise<void> {
   await p.create(state)
 }
 
-export async function openStore(env: Environment): Promise<Store & { backup(): Promise<void> }> {
+// Resolve and validate the previous generation immediately before switching.
+// The old files remain untouched and can be selected again on startup failure.
+export async function switchGeneration(env: Environment, incoming: State, before: State | null) {
+  const p = paths(env)
+  validateSnapshot(incoming)
+  assertState(incoming)
+  check(!incoming.focus)
+  const next = copy(incoming)
+  next.settings.notes = false
+  next.settings.tags = false
+  next.revision = Math.max(before?.revision ?? 0, next.revision) + 1
+  assertState(next)
+  if (!await p.io.exists(p.root)) await p.io.makeDirectory(p.root, { ignoreExisting: false })
+  const marker = await p.io.exists(p.marker) ? await p.io.readUTF8(p.marker) : null
+  if (before) {
+    const file = await p.location()
+    const db = await p.connect(file)
+    try {
+      check(!before.focus && JSON.stringify(await readState(db)) === JSON.stringify(before), 'Workspace changed')
+    } finally { await db.close() }
+  } else {
+    // A request made while unavailable cannot replace a now-readable database.
+    let readable = false
+    try {
+      const db = await p.connect(await p.location())
+      try { await readState(db); readable = true } finally { await db.close() }
+    } catch { /* The existing failed generation is retained. */ }
+    check(!readable, 'Workspace is readable again')
+  }
+  check((await p.io.exists(p.marker) ? await p.io.readUTF8(p.marker) : null) === marker)
+  await p.create(next)
+  return async () => {
+    if (marker === null) await p.io.remove(p.marker, { ignoreAbsent: true })
+    else await p.io.writeUTF8(p.marker, marker, { tmpPath: p.marker + '.tmp', flush: true })
+  }
+}
+
+export type ResearchStore = Store & {
+  backup(): Promise<void>
+  capture(): Promise<LocalBackup>
+}
+export async function openStore(env: Environment): Promise<ResearchStore> {
   const p = paths(env)
   if (!await p.io.exists(p.marker)) {
     if (await p.io.exists(p.root)) {
@@ -179,14 +220,17 @@ export async function openStore(env: Environment): Promise<Store & { backup(): P
       try { listener(snapshot()) } catch { /* A closed view must not invalidate a committed command. */ }
     }
   }
-  async function backup(target: string) {
+  async function capture(): Promise<LocalBackup> {
     await verifyLocation()
     // A stale window must not overwrite a newer backup after a conflicting write or record loss.
     const persisted = await readState(db)
     check(JSON.stringify(persisted) === JSON.stringify(state), '工作台数据已更改，保留原备份')
     // A manual backup includes the current interval, without stopping the live timer.
     const saved = state.focus ? transition(state, { type: 'stop', id: state.focus.taskId }, Date.now()) : state
-    await p.save(target, { format: 'taskflow-research', schema: storageSchema, savedAt: Date.now(), state: saved })
+    return { format: 'taskflow-research', schema: storageSchema, savedAt: Date.now(), state: copy(saved) }
+  }
+  async function backup(target: string) {
+    await p.save(target, await capture())
   }
   return {
     snapshot,
@@ -199,6 +243,12 @@ export async function openStore(env: Environment): Promise<Store & { backup(): P
       const queued = copy(command)
       const at = Date.now()
       return enqueue(() => apply(queued, at))
+    },
+    async capture() {
+      let result: LocalBackup | undefined
+      await enqueue(async () => { result = await capture() })
+      check(result)
+      return result
     },
     backup: () => enqueue(() => backup(p.manual)),
     close() {

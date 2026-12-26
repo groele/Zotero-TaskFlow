@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.5 - 2026-12-26
+
+- Add independent, verified profile backups, automatic retention and guarded restore at startup. Keep original workspace files and the local recovery path intact.
+
 ## 0.0.4 - 2026-12-25
 
 - Make running timers prominent with a large, high-contrast clock and a distinct paused state.
