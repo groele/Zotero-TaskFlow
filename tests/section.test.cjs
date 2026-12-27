@@ -56,14 +56,14 @@ test('side pane makes scheduling independent of deadline and shares global focus
  assert.match(today.changes.planned,/^\d{4}-\d{2}-\d{2}$/)
  assert.equal(state.tasks[0].due,'2001-01-01')
  button('专注').click()
- assert.deepEqual(commands.at(-1),{type:'start',id:'read'})
+ assert.deepEqual(commands.at(-1),{type:'start',id:'read',expected:{focus:null,freeElapsed:undefined}})
  state.tasks[0].planned=today.changes.planned
  state.focus={taskId:'read',since:Date.now()-10000}
  paint()
  assert.ok(button('已在今日').disabled)
  assert.ok(body.querySelector('.tf-running .tf-time').textContent.startsWith('02:00:1'))
  button('暂停').click()
- assert.deepEqual(commands.at(-1),{type:'stop',id:'read'})
+ assert.deepEqual(commands.at(-1),{type:'stop',id:'read',expected:{focus:state.focus,freeElapsed:undefined}})
 })
 
 test('search uses bounded DOM and survives rerender; opening an excerpt uses its exact source key',t=>{

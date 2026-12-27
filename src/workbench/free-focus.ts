@@ -1,6 +1,6 @@
 import {clock,type UI} from './ui'
 import {contours} from './overview'
-import type {Command} from '../research/contract'
+import {focusAction} from '../research/task-changes'
 
 /** A stopwatch shares the global timer with tasks, without creating a task. */
 export function freeFocus(ui:UI){
@@ -11,12 +11,13 @@ export function freeFocus(ui:UI){
  const actions=el('div','clock-actions')
  row.setAttribute('role','group')
  row.setAttribute('aria-label',tr('自由专注','Free focus'))
- const action=(text:string,icon:'play'|'pause'|'stop',command:Command,style:string)=>{
+ const action=(text:string,icon:'play'|'pause'|'stop',command:Parameters<typeof focusAction>[1],style:string)=>{
+  const request=focusAction(state,command)
   const button=ui.button(text,async()=>{
    if(!row.isConnected||row.hasAttribute('aria-busy'))return
    row.setAttribute('aria-busy','true')
    try{
-    await ui.dispatch(command)
+    await ui.dispatch(request)
    }finally{
     row.removeAttribute('aria-busy')
    }

@@ -1109,6 +1109,10 @@
 
   // src/research/task-changes.ts
   var messages = {
+    focus: [
+      "专注计时已在其他窗口变更。请核对当前计时后重试。",
+      "Focus changed in another window. Check the current timer and try again."
+    ],
     editor: [
       "任务已在其他窗口更新，草稿未保存。请复制需要的内容后重新打开任务。",
       "Task updated elsewhere. Your draft is still here. Copy your changes before reopening the task."
@@ -1170,6 +1174,17 @@
     const steps = task.steps.slice();
     steps[command.index] = { ...step, done: command.done };
     return { ...task, steps };
+  }
+  function focusAction(state, action) {
+    const expected = { focus: state.focus && { ...state.focus }, freeElapsed: state.freeElapsed };
+    return { ...action, expected };
+  }
+  function verifyFocus(state, command) {
+    const expected = command.expected;
+    if (!expected) return;
+    const before = expected.focus, current = state.focus;
+    const free = command.type === "endFree" || command.id === null;
+    if (before?.taskId !== current?.taskId || before?.since !== current?.since || before?.startedRevision !== current?.startedRevision || free && expected.freeElapsed !== state.freeElapsed) conflict("focus");
   }
 
   // src/research/domain.ts
@@ -1233,6 +1248,8 @@
   function transition(before, command, now) {
     if (command.type === "start" && before.focus?.taskId === command.id) return before;
     if (command.type === "stop" && before.focus?.taskId !== command.id) return before;
+    if (command.type === "endFree" && before.freeElapsed === void 0) return before;
+    if (command.type === "start" || command.type === "stop" || command.type === "endFree") verifyFocus(before, command);
     const state = { ...before };
     now = Math.max(now, before.focus?.since ?? 0, before.sessions.at(-1)?.end ?? 0);
     if (command.type === "start" || command.type === "stop" || command.type === "edit") {
@@ -3135,6 +3152,7 @@ ${quickStyle}
       const quick = quickTodo(doc, api, tr2, lifetime.signal);
       let frame = new w.AbortController();
       let signature = "";
+      let globalFocus = null;
       function el(parent, tag, text = "", cls = "") {
         const n = doc.createElementNS(ns, tag);
         n.textContent = text;
@@ -3144,6 +3162,7 @@ ${quickStyle}
       }
       function paint(s) {
         if (lifetime.signal.aborted) return;
+        globalFocus = s.focus;
         const tasks = s.tasks.filter((t) => t.paperId === paper.id);
         const results = s.results.filter((r) => r.paperId === paper.id);
         const focus = s.focus && tasks.some((t) => t.id === s.focus?.taskId) ? s.focus : null;
@@ -3217,7 +3236,7 @@ ${quickStyle}
           if (t.due) el(meta, "span", (overdue ? tr2("已逾期 · ", "Overdue · ") : tr2("截止 ", "Due ")) + t.due, overdue ? "tf-risk" : "tf-sub");
           const actions = row(card, "tf-actions");
           if (t.stage !== "done") {
-            button(actions, running ? tr2("暂停", "Pause") : tr2("专注", "Focus"), () => api.dispatch({ type: running ? "stop" : "start", id: t.id }), "tf-primary", "focus-" + t.id);
+            button(actions, running ? tr2("暂停", "Pause") : tr2("专注", "Focus"), () => api.dispatch(focusAction({ focus: globalFocus }, { type: running ? "stop" : "start", id: t.id })), "tf-primary", "focus-" + t.id);
             const planned = !!t.planned && t.planned <= today;
             const add = button(
               actions,

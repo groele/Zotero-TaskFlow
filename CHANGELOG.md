@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.12 - 2026-12-27
+
+- Bind focus controls to the interval shown in the workbench, companion and item pane. Stale commands cannot stop a restarted timer or discard a newer free-focus subtotal.
+- Keep timer actions valid across unrelated edits and skip redundant end requests.
+
 ## 0.0.11 - 2026-12-27
 
 - Save companion checklist steps independently so rapid changes keep every selection. Stop a queued change if the checklist has been replaced or the task completed.

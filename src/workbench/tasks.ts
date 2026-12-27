@@ -5,7 +5,7 @@ import {freeFocus} from './free-focus'
 import {contours} from './overview'
 import {taskEditor,projectEditor} from './editors'
 import type { Task } from '../research/contract'
-import { taskAction } from '../research/task-changes'
+import { focusAction, taskAction } from '../research/task-changes'
 
 export function placeholder(ui:UI,text:string,...buttons:HTMLElement[]) {
  return ui.el('div','empty',ui.icon('book'),ui.el('p','',text),...buttons)
@@ -28,7 +28,8 @@ export function controls(ui:UI,t:Task,wide=false) {
   if(wide&&!ui.compact)result.append(button(tr('完成任务','Complete task'),()=>dispatch(taskAction(t,{stage:'done'})),'done','icon',true))
   if(!wide&&(!t.planned||t.planned>ui.today))
    result.append(button(tr('加入今天','Plan today'),()=>dispatch(taskAction(t,{planned:ui.today})),'calendar','icon',true))
-  result.append(button(active?tr('暂停','Pause'):tr('开始专注','Focus'),()=>dispatch({type:active?'stop':'start',id:t.id}),active?'pause':'play',wide?'primary':'icon play',!wide))
+  const request=focusAction(ui.state,{type:active?'stop':'start',id:t.id})
+  result.append(button(active?tr('暂停','Pause'):tr('开始专注','Focus'),()=>dispatch(request),active?'pause':'play',wide?'primary':'icon play',!wide))
  }
  return result
 }

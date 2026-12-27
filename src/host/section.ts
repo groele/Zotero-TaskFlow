@@ -1,7 +1,7 @@
 import type { WorkbenchAPI, Stage, State } from '../research/contract'
 import { quickTodo,quickStyle } from './quick-todo'
 import { serializePaper } from '../library/connect'
-import { taskAction, taskError } from '../research/task-changes'
+import { focusAction, taskAction, taskError } from '../research/task-changes'
 
 interface Pane {body:HTMLElement; item:any; setEnabled?:(v:boolean)=>void; setSectionSummary?:(s:string)=>void}
 interface ViewState {paperId:string; selected:string; query:string; expanded:boolean; page:number}
@@ -109,6 +109,7 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
    const quick=quickTodo(doc,api,tr,lifetime.signal)
    let frame=new w.AbortController()
    let signature=''
+   let globalFocus:State['focus']=null
    function el<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,text='',cls=''){
      const n=doc.createElementNS(ns,tag) as HTMLElementTagNameMap[K]
      n.textContent=text
@@ -118,6 +119,7 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
    }
    function paint(s:State){
      if(lifetime.signal.aborted)return
+     globalFocus=s.focus
      const tasks=s.tasks.filter(t=>t.paperId===paper.id)
      const results=s.results.filter(r=>r.paperId===paper.id)
      const focus=s.focus&&tasks.some(t=>t.id===s.focus?.taskId)?s.focus:null
@@ -186,7 +188,7 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
        if(t.due)el(meta,'span',(overdue?tr('已逾期 · ','Overdue · '):tr('截止 ','Due '))+t.due,overdue?'tf-risk':'tf-sub')
        const actions=row(card,'tf-actions')
        if(t.stage!=='done'){
-         button(actions,running?tr('暂停','Pause'):tr('专注','Focus'),()=>api.dispatch({type:running?'stop':'start',id:t.id}),'tf-primary','focus-'+t.id)
+         button(actions,running?tr('暂停','Pause'):tr('专注','Focus'),()=>api.dispatch(focusAction({focus:globalFocus},{type:running?'stop':'start',id:t.id})),'tf-primary','focus-'+t.id)
          const planned=!!t.planned&&t.planned<=today
          const add=button(actions,planned?tr('已在今日','In My Day'):tr('加入今天','Add to My Day'),
            ()=>api.dispatch(taskAction(t,{planned:localDay()})),'','today-'+t.id)

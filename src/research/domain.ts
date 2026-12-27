@@ -2,7 +2,7 @@ import type { Command, Paper, State, Task } from './contract'
 import { assertDate, assertText, assertState, check } from './validation'
 
 import { defaultSteps } from './checklist'
-import { changeStep, verifyProject, verifyTask } from './task-changes'
+import { changeStep, verifyFocus, verifyProject, verifyTask } from './task-changes'
 
 export function emptyState(): State {
   return { revision: 0, projects: [], papers: [], tasks: [], candidates: [], sessions: [], results: [],
@@ -61,6 +61,8 @@ function editTask(state: State, command: Extract<Command, { type: 'edit' }>, now
 export function transition(before: State, command: Command, now: number): State {
   if (command.type === 'start' && before.focus?.taskId === command.id) return before
   if (command.type === 'stop' && before.focus?.taskId !== command.id) return before
+  if (command.type === 'endFree' && before.freeElapsed === undefined) return before
+  if (command.type === 'start' || command.type === 'stop' || command.type === 'endFree') verifyFocus(before, command)
   const state = { ...before }
   // Do not bill an interval twice if the system clock moves backwards during a switch.
   now = Math.max(now, before.focus?.since ?? 0, before.sessions.at(-1)?.end ?? 0)

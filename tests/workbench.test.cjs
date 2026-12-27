@@ -445,3 +445,27 @@ test('free focus is available on an empty day, synchronized with companion and l
  await click('结束')
  assert.equal(api.snapshot().tasks.length,1)
 })
+
+test('queued companion pause and free-focus end leave newer intervals running',async t=>{
+ const {api,small,button,main}=fixture(t)
+ await api.dispatch({type:'create',title:'Read',projectId:''})
+ const id=api.snapshot().tasks[0].id
+ await api.dispatch({type:'start',id})
+ const send=api.dispatch
+ const flush=deferWrites(api)
+ button('Pause',small).click()
+ await send({type:'stop',id})
+ await send({type:'start',id})
+ const newer=api.snapshot().focus
+ await flush()
+ assert.deepEqual(api.snapshot().focus,newer)
+ assert.match(small.textContent,/Focus changed in another window/)
+ await send({type:'start',id:null})
+ button('End',main).click()
+ await send({type:'stop',id:null})
+ await send({type:'start',id:null})
+ const resumed=api.snapshot()
+ await flush()
+ assert.deepEqual(api.snapshot(),resumed)
+ assert.match(main.textContent,/Focus changed in another window/)
+})

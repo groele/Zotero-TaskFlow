@@ -1,6 +1,8 @@
-# Zotero TaskFlow 0.0.11
+# Zotero TaskFlow 0.0.12
 
-[下载 Zotero TaskFlow 0.0.11](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.11/zotero-taskflow-0.0.11.xpi)
+[下载 Zotero TaskFlow 0.0.12](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.12/zotero-taskflow-0.0.12.xpi)
+
+工作台、伴读窗口与条目侧栏会核对当前计时。其他窗口刚重启计时时，过期的暂停或结束操作会停止执行。[更新说明](docs/releases/v0.0.12.md)
 
 点击工具栏左侧的蓝紫色对勾或按 Ctrl+Alt+T 打开工作台。默认在 Zotero 标签页中打开。右上角的「独立窗口」和「移回标签页」可以来回切换，保留当前页面、搜索和专注计时。重复打开会回到已打开的工作台。伴读窗口保持独立。
 

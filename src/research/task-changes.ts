@@ -1,6 +1,8 @@
-import type { Command, Project, Task } from './contract'
+import type { Command, Project, State, Task } from './contract'
 
 const messages = {
+  focus: ['专注计时已在其他窗口变更。请核对当前计时后重试。',
+    'Focus changed in another window. Check the current timer and try again.'],
   editor: ['任务已在其他窗口更新，草稿未保存。请复制需要的内容后重新打开任务。',
     'Task updated elsewhere. Your draft is still here. Copy your changes before reopening the task.'],
   project: ['项目已更改，草稿未保存。请复制需要的内容后重新打开项目。',
@@ -60,4 +62,23 @@ export function changeStep(task: Task, command: Extract<Command, {type:'step'}>)
   const steps = task.steps.slice()
   steps[command.index] = { ...step, done: command.done }
   return { ...task, steps }
+}
+
+type FocusCommand = Extract<Command, {type:'start'|'stop'|'endFree'}>
+
+// A pause/resume can reuse both a task ID and a timestamp. The start revision
+// belongs to that interval and survives unrelated project or task updates.
+export function focusAction(state: Pick<State,'focus'|'freeElapsed'>, action: FocusCommand): FocusCommand {
+  const expected = { focus: state.focus && { ...state.focus }, freeElapsed: state.freeElapsed }
+  return { ...action, expected }
+}
+
+export function verifyFocus(state: State, command: FocusCommand) {
+  const expected = command.expected
+  if (!expected) return
+  const before = expected.focus, current = state.focus
+  const free = command.type === 'endFree' || command.id === null
+  if (before?.taskId !== current?.taskId || before?.since !== current?.since ||
+      before?.startedRevision !== current?.startedRevision ||
+      (free && expected.freeElapsed !== state.freeElapsed)) conflict('focus')
 }

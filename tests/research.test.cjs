@@ -943,3 +943,29 @@ test('relink replaces conflicting candidate atomically, rolls back on failure, s
  assert.deepEqual(reopened.snapshot(),after)
  await reopened.close()
 })
+
+test('a delayed pause cannot stop a new interval for the same task, even within the same millisecond', () => {
+ const send=commands(),id=send(create,10).tasks[0].id
+ const first=send({type:'start',id},20)
+ send({type:'stop',id},20)
+ const current=send({type:'start',id},20)
+ assert.throws(()=>send({type:'stop',id,expected:{focus:first.focus}},30),e=>e.taskFlowConflict==='focus')
+ assert.equal(send({type:'stop',id,expected:{focus:current.focus}},50).tasks[0].elapsed,30)
+})
+
+test('outdated free focus controls do not erase a resumed timer or interrupt a different task', () => {
+ const send=commands(),id=send(create,10).tasks[0].id
+ const initial=send({type:'start',id:null},20)
+ const oldEnd={type:'endFree',expected:{focus:initial.focus,freeElapsed:initial.freeElapsed}}
+ const interrupted=send({type:'start',id},80)
+ assert.throws(()=>send({type:'start',id:null,expected:{focus:initial.focus,freeElapsed:0}},90),e=>e.taskFlowConflict==='focus')
+ const resumed=send({type:'start',id:null,expected:{focus:interrupted.focus,freeElapsed:60}},100)
+ assert.throws(()=>send(oldEnd,110),e=>e.taskFlowConflict==='focus')
+ send({type:'layout',windowed:true},120)
+ const result=send({type:'endFree',expected:{focus:resumed.focus,freeElapsed:60}},130)
+ assert.equal(result.tasks[0].elapsed,20)
+ assert.equal(result.sessions.length,3)
+ assert.equal(result.sessions.at(-1).end,130)
+ assert.equal(result.freeElapsed,undefined)
+ assert.equal(send({type:'endFree'},140),result)
+})

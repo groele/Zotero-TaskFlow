@@ -31,8 +31,8 @@ export type Command =
  | {type:'edit';id:string;changes:Partial<Pick<Task,'title'|'planned'|'due'|'important'|'stage'|'profile'|'steps'>>;
     expected?:{task:Task}|{stage:Stage;planned?:string}}
  | {type:'step';id:string;index:number;title:string;profile?:Profile;done:boolean}
- | {type:'start'|'stop';id:string|null}
- | {type:'endFree'}
+ | {type:'start'|'stop';id:string|null;expected?:Pick<State,'focus'|'freeElapsed'>}
+ | {type:'endFree';expected?:Pick<State,'focus'|'freeElapsed'>}
  | {type:'result';result:ResultLink;historical?:boolean}
  | {type:'history';results:ResultLink[];removeIds?:string[]}
  | {type:'assign';resultId:string;taskId?:string}

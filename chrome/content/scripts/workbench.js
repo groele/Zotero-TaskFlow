@@ -39,6 +39,10 @@
 
   // src/research/task-changes.ts
   var messages = {
+    focus: [
+      "专注计时已在其他窗口变更。请核对当前计时后重试。",
+      "Focus changed in another window. Check the current timer and try again."
+    ],
     editor: [
       "任务已在其他窗口更新，草稿未保存。请复制需要的内容后重新打开任务。",
       "Task updated elsewhere. Your draft is still here. Copy your changes before reopening the task."
@@ -63,6 +67,10 @@
   function taskAction(task, changes, drag = false) {
     const expected = drag || changes.planned !== void 0 ? { stage: task.stage, planned: task.planned } : { stage: task.stage };
     return { type: "edit", id: task.id, changes, expected };
+  }
+  function focusAction(state, action) {
+    const expected = { focus: state.focus && { ...state.focus }, freeElapsed: state.freeElapsed };
+    return { ...action, expected };
   }
 
   // src/workbench/ui.ts
@@ -361,11 +369,12 @@
     row.setAttribute("role", "group");
     row.setAttribute("aria-label", tr("自由专注", "Free focus"));
     const action = (text, icon, command, style) => {
+      const request = focusAction(state, command);
       const button = ui.button(text, async () => {
         if (!row.isConnected || row.hasAttribute("aria-busy")) return;
         row.setAttribute("aria-busy", "true");
         try {
-          await ui.dispatch(command);
+          await ui.dispatch(request);
         } finally {
           row.removeAttribute("aria-busy");
         }
@@ -857,7 +866,8 @@
       if (wide && !ui.compact) result.append(button(tr("完成任务", "Complete task"), () => dispatch(taskAction(t, { stage: "done" })), "done", "icon", true));
       if (!wide && (!t.planned || t.planned > ui.today))
         result.append(button(tr("加入今天", "Plan today"), () => dispatch(taskAction(t, { planned: ui.today })), "calendar", "icon", true));
-      result.append(button(active ? tr("暂停", "Pause") : tr("开始专注", "Focus"), () => dispatch({ type: active ? "stop" : "start", id: t.id }), active ? "pause" : "play", wide ? "primary" : "icon play", !wide));
+      const request = focusAction(ui.state, { type: active ? "stop" : "start", id: t.id });
+      result.append(button(active ? tr("暂停", "Pause") : tr("开始专注", "Focus"), () => dispatch(request), active ? "pause" : "play", wide ? "primary" : "icon play", !wide));
     }
     return result;
   }
