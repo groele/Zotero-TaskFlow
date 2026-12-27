@@ -1,6 +1,7 @@
 import type { WorkbenchAPI, Stage, State } from '../research/contract'
 import { quickTodo,quickStyle } from './quick-todo'
 import { serializePaper } from '../library/connect'
+import { taskAction, taskError } from '../research/task-changes'
 
 interface Pane {body:HTMLElement; item:any; setEnabled?:(v:boolean)=>void; setSectionSummary?:(s:string)=>void}
 interface ViewState {paperId:string; selected:string; query:string; expanded:boolean; page:number}
@@ -145,7 +146,11 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
          btn.disabled=true
          status.hidden=true
          try{await fn()}
-         catch(e){if(!signal.aborted){status.hidden=false;status.textContent=String(e)}}
+         catch(e){
+           if(lifetime.signal.aborted)return
+           const feedback=signal.aborted?body.querySelector<HTMLElement>('.tf-reading > .tf-risk'):status
+           if(feedback){feedback.hidden=false;feedback.textContent=taskError(e,zh)}
+         }
          finally{if(!signal.aborted)btn.disabled=false}
        },{signal})
        return btn
@@ -184,11 +189,11 @@ export function registerSection(z:any,api:WorkbenchAPI,icon:string){
          button(actions,running?tr('暂停','Pause'):tr('专注','Focus'),()=>api.dispatch({type:running?'stop':'start',id:t.id}),'tf-primary','focus-'+t.id)
          const planned=!!t.planned&&t.planned<=today
          const add=button(actions,planned?tr('已在今日','In My Day'):tr('加入今天','Add to My Day'),
-           ()=>api.dispatch({type:'edit',id:t.id,changes:{planned:localDay()}}),'','today-'+t.id)
+           ()=>api.dispatch(taskAction(t,{planned:localDay()})),'','today-'+t.id)
          add.disabled=planned
-         if(t.stage!=='deep')button(actions,labels.deep,()=>api.dispatch({type:'edit',id:t.id,changes:{stage:'deep'}}),'tf-quiet')
-         button(actions,labels.done,()=>api.dispatch({type:'edit',id:t.id,changes:{stage:'done'}}),'tf-quiet')
-       }else button(actions,tr('重新研读','Reopen'),()=>api.dispatch({type:'edit',id:t.id,changes:{stage:t.steps.length?'deep':'skim'}}),'tf-quiet')
+         if(t.stage!=='deep')button(actions,labels.deep,()=>api.dispatch(taskAction(t,{stage:'deep'})),'tf-quiet')
+         button(actions,labels.done,()=>api.dispatch(taskAction(t,{stage:'done'})),'tf-quiet')
+       }else button(actions,tr('重新研读','Reopen'),()=>api.dispatch(taskAction(t,{stage:t.steps.length?'deep':'skim'})),'tf-quiet')
      }
      const active=tasks.find(t=>t.id===focus?.taskId)
      function tick(){

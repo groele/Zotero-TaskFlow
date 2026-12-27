@@ -1,8 +1,8 @@
-# Zotero TaskFlow 0.0.10
+# Zotero TaskFlow 0.0.11
 
 After a native merge, refresh TaskFlow to reconnect tasks. Only a unique same-library replacement with matching notes and annotations qualifies. The original task, project progress and focus history are preserved. Conflicts stay untouched for review. No DOI or title matching is used.
 
-[Download Zotero TaskFlow 0.0.10](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.10/zotero-taskflow-0.0.10.xpi)
+[Download Zotero TaskFlow 0.0.11](https://github.com/groele/Zotero-TaskFlow/releases/download/v0.0.11/zotero-taskflow-0.0.11.xpi)
 
 The toolbar and Ctrl+Alt+T open or select the workspace. It starts in a Zotero tab by default. Use Open in window or Move to tab at the top right to switch while keeping the current view, search and focus timer. TaskFlow remembers the last choice. To set the next launch mode, open Workspace and companion in the TaskFlow preferences. The companion stays independent.
 
@@ -27,3 +27,11 @@ Use the blue check mark in the left group of toolbar actions to open the workspa
 ### Batch planning
 
 Select papers in the inbox and set a date on admission. Each project is saved separately. In All tasks or a project, use Schedule tasks to change or clear plan dates in one transaction. Deadlines and ongoing focus sessions stay intact. Drag a card to change stage on the board or reschedule it on the calendar.
+
+### Editing across windows
+
+The companion saves each reading step separately, so you can check several in quick succession. If someone changes the template or completes the task in another window, review the current checklist before trying again.
+
+When edits conflict, the task or project dialog stays open with your unsaved draft. Copy the text you want to keep before closing the dialog, then reopen the record to review the latest changes. Closing the dialog discards the draft.
+
+If a task changes stage or plan date while you are dragging it, TaskFlow keeps the first saved change. Check the updated card and drag it again if needed.

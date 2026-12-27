@@ -35,9 +35,8 @@ export function projectEditor(ui:UI,project?:Project){
  const picked=new Set(project?.collections||[])
  const body=editor(ui,project?tr('编辑项目','Edit project'):tr('新建项目','New project'),async()=>{
   if(!name.value.trim())throw new Error(tr('请输入项目名称','Enter a project name'))
-  const latest=ui.state.projects.find(p=>p.id===project?.id)
-  if(project&&JSON.stringify(project)!==JSON.stringify(latest))throw new Error(tr('项目已更改，请重新打开','Project updated. Reopen this editor.'))
-  await ui.dispatch({type:'project',id:project?.id,name:name.value.trim(),collections:Array.from(picked)})
+  const expected=project?{name:project.name,collections:project.collections}:undefined
+  await ui.dispatch({type:'project',id:project?.id,name:name.value.trim(),collections:Array.from(picked),expected})
   if(!project)ui.go('projects')
   // The library subscriber scans just the changed project on commit.
   // A second full refresh here would also trigger writeback for unrelated papers.
@@ -126,11 +125,9 @@ export function taskEditor(ui:UI,t?:Task,plannedDate=''){
    if(ui.page==='project'&&ui.project===project.value)ui.go('project',project.value)
    else if(ui.page!=='calendar')ui.go(values.planned===ui.today||values.due===ui.today?'today':'tasks')
   }else{
-   const latest=ui.taskMap.get(t.id)
-   if(!latest||JSON.stringify(t)!==JSON.stringify(latest))throw new Error(tr('该任务已更新，请重新打开。','Task updated elsewhere. Reopen this editor.'))
    const changes={...values,
     ...(stepChecks.length&&profile.value===(t.profile||'general')?{steps:t.steps.map((s,i)=>({...s,done:stepChecks[i].checked}))}:{})}
-   await ui.dispatch({type:'edit',id:t.id,changes})
+   await ui.dispatch({type:'edit',id:t.id,changes,expected:{task:t}})
   }
  })
  body.append(el('label','field',tr('任务名称','Task name'),name))

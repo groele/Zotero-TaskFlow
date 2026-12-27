@@ -10,6 +10,16 @@ const target={exports:{}}
 new Function('module','exports',bundle)(target,target.exports)
 const {mount,emptyState,transition,day}=target.exports
 const settle=()=>new Promise(resolve=>setImmediate(resolve))
+// Keep the UI snapshot unchanged until SQLite would have completed the previous command.
+function deferWrites(api){
+ const writes=[]
+ const dispatch=api.dispatch
+ api.dispatch=cmd=>new Promise((resolve,reject)=>writes.push(()=>dispatch(cmd).then(resolve,reject)))
+ return async()=>{
+  while(writes.length)await writes.shift()()
+  await settle()
+ }
+}
 function fixture(t,lang='en-US'){
  const dom=new JSDOM('<div id="app"></div><div id="compact"></div>')
  const win=dom.window,doc=win.document,listeners=new Set()
@@ -99,6 +109,74 @@ test('workbench: pending form survives remote refresh and cannot overwrite a con
  await save()
  assert.equal(api.snapshot().tasks[0].title,'Updated remotely')
  assert.match(main.querySelector('.message').textContent,/updated elsewhere/)
+})
+test('companion queues independent checklist changes without overwriting an earlier click',async t=>{
+ const {api,small}=fixture(t)
+ await api.dispatch({type:'create',title:'Read',projectId:'',stage:'deep'})
+ const id=api.snapshot().tasks[0].id
+ await api.dispatch({type:'start',id})
+ const flush=deferWrites(api)
+ const steps=small.querySelectorAll('.step input')
+ steps[0].click()
+ steps[1].click()
+ await flush()
+ assert.deepEqual(api.snapshot().tasks[0].steps.map(s=>s.done),[true,true,false])
+ assert.deepEqual([...small.querySelectorAll('.step input')].map(i=>i.checked),[true,true,false])
+ const replaced=api.dispatch({type:'edit',id,changes:{profile:'theory'}})
+ small.querySelectorAll('.step input')[2].click()
+ await flush()
+ await replaced
+ assert.ok(api.snapshot().tasks[0].steps.every(s=>!s.done))
+ assert.match(small.querySelector('.tf-notice').textContent,/checklist changed/)
+})
+test('a queued completion cannot be undone by saving an open draft before the notification arrives',async t=>{
+ const {api,main,click,save}=fixture(t)
+ await api.dispatch({type:'create',title:'Read',projectId:'',stage:'deep',planned:day()})
+ const id=api.snapshot().tasks[0].id
+ await click('Read')
+ const input=main.querySelector('dialog input[type=text]')
+ input.value='Keep this draft'
+ const flush=deferWrites(api)
+ const complete=api.dispatch({type:'edit',id,changes:{stage:'done'}})
+ await save()
+ await flush()
+ await complete
+ assert.equal(api.snapshot().tasks[0].stage,'done')
+ assert.ok(api.snapshot().tasks[0].completedAt)
+ assert.equal(api.snapshot().tasks[0].title,'Read')
+ assert.equal(input.value,'Keep this draft')
+ assert.equal(main.querySelector('dialog').open,true)
+ assert.equal(main.querySelector('dialog form').inert,false)
+ assert.match(main.querySelector('.message').textContent,/updated elsewhere/)
+})
+test('queued board and calendar drops respect the last committed plan and stage',async t=>{
+ const {api,main,click}=fixture(t)
+ const planned=day(),next=planned.slice(0,-2)+(planned.endsWith('-01')?'02':'01')
+ await api.dispatch({type:'create',title:'Read',projectId:'',planned,due:'2034-02-01'})
+ const id=api.snapshot().tasks[0].id
+ const flush=deferWrites(api)
+ const map=new Map()
+ const dataTransfer={setData:(k,v)=>map.set(k,v),getData:k=>map.get(k),get types(){return [...map.keys()]}}
+ const event={dataTransfer,preventDefault(){}}
+ await click('Reading board')
+ const reschedule=api.dispatch({type:'edit',id,changes:{planned:next}})
+ main.querySelector('.board .task').ondragstart(event)
+ main.querySelectorAll('.board .group')[2].ondrop(event)
+ await flush()
+ await reschedule
+ assert.equal(api.snapshot().tasks[0].stage,'todo')
+ assert.match(main.querySelector('.tf-notice').textContent,/plan date changed/)
+ await click('Calendar')
+ const complete=api.dispatch({type:'edit',id,changes:{stage:'done'}})
+ main.querySelector('.calendar .day [draggable]').ondragstart(event)
+ main.querySelector('.calendar .current').ondrop(event)
+ await flush()
+ await complete
+ const task=api.snapshot().tasks[0]
+ assert.equal(task.planned,next)
+ assert.equal(task.due,'2034-02-01')
+ assert.equal(task.stage,'done')
+ assert.match(main.querySelector('.tf-notice').textContent,/plan date changed/)
 })
 test('workbench: restore ignored candidates and schedule a batch exactly once per project',async t=>{
  const {api,main,click,button}=fixture(t)

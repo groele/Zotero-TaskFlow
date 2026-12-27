@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.11 - 2026-12-27
+
+- Save companion checklist steps independently so rapid changes keep every selection. Stop a queued change if the checklist has been replaced or the task completed.
+- Recheck task and project edits when the write reaches the SQLite queue. Keep conflicting drafts open, and allow unrelated timer or collection updates to finish.
+- Recheck stage and plan date on board and calendar drops. The item pane reports conflicts even after another window has refreshed the task.
+
 ## 0.0.10 - 2026-12-26
 
 - Store snapshots directly in dated folders and support restoring legacy backups.

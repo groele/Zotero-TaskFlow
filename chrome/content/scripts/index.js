@@ -1107,6 +1107,71 @@
     return checklist[profile].map(([title2]) => ({ title: title2, done: false }));
   }
 
+  // src/research/task-changes.ts
+  var messages = {
+    editor: [
+      "任务已在其他窗口更新，草稿未保存。请复制需要的内容后重新打开任务。",
+      "Task updated elsewhere. Your draft is still here. Copy your changes before reopening the task."
+    ],
+    project: [
+      "项目已更改，草稿未保存。请复制需要的内容后重新打开项目。",
+      "Project updated elsewhere. Your draft is still here. Copy your changes before reopening the project."
+    ],
+    action: [
+      "任务阶段或计划日已变更。请确认最新任务后重试。",
+      "The stage or plan date changed. Check the latest task and try again."
+    ],
+    step: [
+      "精读清单已变更。请核对当前清单后重新勾选。",
+      "The reading checklist changed. Check the current steps and try again."
+    ]
+  };
+  function conflict(kind) {
+    throw Object.assign(new Error(messages[kind][0]), { taskFlowConflict: kind });
+  }
+  function taskError(error, zh) {
+    const kind = error?.taskFlowConflict;
+    return kind && Object.hasOwn(messages, kind) ? messages[kind][zh ? 0 : 1] : String(error);
+  }
+  function verifyProject(project, expected) {
+    if (!expected) return;
+    if (project.name !== expected.name || project.collections.length !== expected.collections.length || project.collections.some((id, i) => id !== expected.collections[i])) conflict("project");
+  }
+  function taskAction(task, changes, drag = false) {
+    const expected = drag || changes.planned !== void 0 ? { stage: task.stage, planned: task.planned } : { stage: task.stage };
+    return { type: "edit", id: task.id, changes, expected };
+  }
+  function verifyTask(task, expected) {
+    if (!expected) return;
+    if ("task" in expected) {
+      const previous = expected.task;
+      const fields2 = [
+        "id",
+        "kind",
+        "paperId",
+        "projectId",
+        "title",
+        "planned",
+        "due",
+        "important",
+        "stage",
+        "completedAt",
+        "profile"
+      ];
+      if (fields2.some((key) => previous[key] !== task[key]) || previous.steps.length !== task.steps.length || previous.steps.some((s, i) => s.title !== task.steps[i].title || s.done !== task.steps[i].done)) conflict("editor");
+      return;
+    }
+    if (task.stage !== expected.stage || expected.planned !== void 0 && task.planned !== expected.planned) conflict("action");
+  }
+  function changeStep(task, command) {
+    const step = task.steps[command.index];
+    if (task.stage !== "deep" || task.profile !== command.profile || !Number.isSafeInteger(command.index) || !step || command.title !== step.title || typeof command.done !== "boolean") conflict("step");
+    if (step.done === command.done) return task;
+    const steps = task.steps.slice();
+    steps[command.index] = { ...step, done: command.done };
+    return { ...task, steps };
+  }
+
   // src/research/domain.ts
   function emptyState() {
     return {
@@ -1140,6 +1205,7 @@
   }
   function editTask(state, command, now) {
     const task = required(state.tasks.find((t) => t.id === command.id));
+    verifyTask(task, command.expected);
     const c = command.changes;
     if (c.title !== void 0) task.title = assertText(c.title);
     if (c.planned !== void 0) task.planned = assertDate(c.planned);
@@ -1213,6 +1279,7 @@
         state.projects = before.projects.map((p) => p.id === command.id ? { ...p } : p);
         if (command.id) {
           const target = project(command.id);
+          verifyProject(target, command.expected);
           const old = new Set(target.collections);
           const pending = new Set(target.pendingCollections);
           if (collections.length === old.size && collections.every((id) => old.has(id))) collections = target.collections;
@@ -1337,6 +1404,13 @@
       case "edit":
         editTask(state, command, now);
         break;
+      case "step": {
+        const current = task(command.id);
+        const next = changeStep(current, command);
+        if (next === current) return before;
+        state.tasks = state.tasks.map((t) => t === current ? next : t);
+        break;
+      }
       case "start": {
         if (state.focus?.taskId === command.id) break;
         if (command.id === null) {
@@ -3100,9 +3174,11 @@ ${quickStyle}
             try {
               await fn();
             } catch (e) {
-              if (!signal.aborted) {
-                status.hidden = false;
-                status.textContent = String(e);
+              if (lifetime.signal.aborted) return;
+              const feedback = signal.aborted ? body.querySelector(".tf-reading > .tf-risk") : status;
+              if (feedback) {
+                feedback.hidden = false;
+                feedback.textContent = taskError(e, zh);
               }
             } finally {
               if (!signal.aborted) btn.disabled = false;
@@ -3146,14 +3222,14 @@ ${quickStyle}
             const add = button(
               actions,
               planned ? tr2("已在今日", "In My Day") : tr2("加入今天", "Add to My Day"),
-              () => api.dispatch({ type: "edit", id: t.id, changes: { planned: localDay() } }),
+              () => api.dispatch(taskAction(t, { planned: localDay() })),
               "",
               "today-" + t.id
             );
             add.disabled = planned;
-            if (t.stage !== "deep") button(actions, labels3.deep, () => api.dispatch({ type: "edit", id: t.id, changes: { stage: "deep" } }), "tf-quiet");
-            button(actions, labels3.done, () => api.dispatch({ type: "edit", id: t.id, changes: { stage: "done" } }), "tf-quiet");
-          } else button(actions, tr2("重新研读", "Reopen"), () => api.dispatch({ type: "edit", id: t.id, changes: { stage: t.steps.length ? "deep" : "skim" } }), "tf-quiet");
+            if (t.stage !== "deep") button(actions, labels3.deep, () => api.dispatch(taskAction(t, { stage: "deep" })), "tf-quiet");
+            button(actions, labels3.done, () => api.dispatch(taskAction(t, { stage: "done" })), "tf-quiet");
+          } else button(actions, tr2("重新研读", "Reopen"), () => api.dispatch(taskAction(t, { stage: t.steps.length ? "deep" : "skim" })), "tf-quiet");
         }
         const active = tasks.find((t) => t.id === focus?.taskId);
         function tick() {

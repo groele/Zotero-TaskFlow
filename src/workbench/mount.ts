@@ -59,7 +59,7 @@ function companion(ui:UI){
    const title=stepLabel(s.title,ui.zh)
    const check=ui.input('checkbox','',title);check.checked=s.done
    check.onchange=()=>ui.run(async()=>{
-    try {await ui.dispatch({type:'edit',id:task.id,changes:{steps:task.steps.map((v,j)=>i===j?{...v,done:check.checked}:v)}})}
+    try {await ui.dispatch({type:'step',id:task.id,index:i,title:s.title,profile:task.profile,done:check.checked})}
     catch(e){check.checked=s.done;throw e}
    })
    main.append(el('label','check step',check,title))

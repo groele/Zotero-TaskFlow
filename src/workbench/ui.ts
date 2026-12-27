@@ -1,4 +1,5 @@
 import type { WorkbenchAPI, State, Task, Paper, Command, Stage, Navigation } from '../research/contract'
+import { taskError } from '../research/task-changes'
 
 export type Page = Navigation['page']
 export const stages:Stage[] = ['todo','skim','deep','done']
@@ -119,7 +120,7 @@ export class UI {
   return b
  }
  async run(fn:()=>unknown) {
-  try {await fn()} catch(err) {this.notice(String(err),true)}
+  try {await fn()} catch(err) {this.notice(taskError(err,this.zh),true)}
  }
  notice(message:string,error=false) {
   if(!this.active)return

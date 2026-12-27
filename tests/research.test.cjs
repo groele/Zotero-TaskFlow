@@ -81,6 +81,55 @@ function fixture(t) {
   return { env, root, filename, marker, faults, connections }
 }
 
+test('SQLite queue merges individual checks, rejects stale edits and preserves completion after reopening',async t=>{
+ const {env}=fixture(t)
+ const store=await openStore(env)
+ await store.dispatch({...create,stage:'deep'})
+ const task=store.snapshot().tasks[0]
+ const step=index=>({type:'step',id:task.id,profile:task.profile,index,title:task.steps[index].title,done:true})
+ await Promise.all([store.dispatch(step(1)),store.dispatch(step(0))])
+ const afterChecks=store.snapshot()
+ assert.deepEqual(afterChecks.tasks[0].steps.map(s=>s.done),[true,true,false])
+ await store.dispatch(step(0))
+ assert.deepEqual(store.snapshot(),afterChecks)
+ const stale=afterChecks.tasks[0]
+ const results=await Promise.allSettled([
+  store.dispatch({type:'edit',id:task.id,changes:{stage:'done'}}),
+  store.dispatch({type:'edit',id:task.id,expected:{task:stale},changes:{title:'late',stage:'deep'}}),
+  store.dispatch({type:'edit',id:task.id,expected:{stage:'deep',planned:''},changes:{planned:'2031-05-04'}}),
+  store.dispatch(step(2))
+ ])
+ assert.deepEqual(results.map(x=>x.status),['fulfilled','rejected','rejected','rejected'])
+ assert.deepEqual(results.slice(1).map(x=>x.reason.taskFlowConflict),['editor','action','step'])
+ const saved=store.snapshot()
+ assert.equal(saved.revision,afterChecks.revision+1)
+ assert.equal(saved.tasks[0].stage,'done')
+ assert.equal(saved.tasks[0].title,task.title)
+ assert.equal(saved.tasks[0].planned,'')
+ assert.deepEqual(saved.tasks[0].steps,stale.steps)
+ await store.close()
+ const reopened=await openStore(env)
+ assert.deepEqual(reopened.snapshot(),saved)
+ await reopened.close()
+})
+
+test('edit guards allow unrelated changes and reject concurrent project edits without losing links',()=>{
+ const apply=commands()
+ const p=apply(project).projects[0]
+ const task=apply({...create,projectId:p.id,stage:'deep'}).tasks[0]
+ apply({type:'scan',projectId:p.id,papers:[paper],initial:true})
+ const renamed=apply({type:'project',id:p.id,expected:p,collections:p.collections,name:'Updated'})
+ assert.equal(renamed.projects[0].pendingCollections,undefined)
+ assert.throws(()=>apply({type:'project',id:p.id,expected:p,collections:[],name:'Old draft'}),/项目已更改/)
+ apply({type:'start',id:task.id},120)
+ apply({type:'stop',id:task.id},350)
+ const result=apply({type:'edit',id:task.id,expected:{task},changes:{title:'Title saved'}},365)
+ assert.equal(result.tasks[0].elapsed,230)
+ assert.equal(result.tasks[0].title,'Title saved')
+ assert.deepEqual(result.projects[0].collections,p.collections)
+ assert.equal(result.projects[0].name,'Updated')
+})
+
 test('candidate union, fresh vs baseline, cross-project independence, removals and re-entry', () => {
   const apply = commands()
   const a = apply(project).projects[0].id

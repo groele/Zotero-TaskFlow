@@ -28,6 +28,23 @@ function fixture(t){
  return {w,body,state,commands,opened,paint,button,callbacks,render,api}
 }
 
+test('side pane surfaces a rejected action even after a newer task has repainted the frame',async t=>{
+ const {state,render,body,button,paint,api}=fixture(t)
+ const gate=Promise.withResolvers()
+ let command
+ api.dispatch=cmd=>{command=cmd;return gate.promise}
+ render()
+ button('加入今天').click()
+ assert.deepEqual(command.expected,{stage:'skim',planned:''})
+ state.tasks[0].planned='2035-01-01'
+ paint()
+ gate.reject(Object.assign(new Error('stale'),{taskFlowConflict:'action'}))
+ await new Promise(resolve=>setImmediate(resolve))
+ const status=body.querySelector('.tf-reading > .tf-risk')
+ assert.equal(status.hidden,false)
+ assert.match(status.textContent,/计划日已变更/)
+})
+
 test('side pane makes scheduling independent of deadline and shares global focus',t=>{
  const {state,render,body,button,commands,paint}=fixture(t)
  render()

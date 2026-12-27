@@ -1,5 +1,6 @@
 import type { UI } from './ui'
 import type { Task } from '../research/contract'
+import { taskAction } from '../research/task-changes'
 
 const sessions=new WeakMap<UI,Task>()
 const format='application/x-taskflow-task'
@@ -51,7 +52,7 @@ export function acceptDrop(ui:UI,target:HTMLElement,changes:Partial<Pick<Task,'s
    return
   }
   void ui.run(async()=>{
-   await ui.dispatch({type:'edit',id:current.id,changes})
+   await ui.dispatch(taskAction(current,changes,true))
    if(changes.planned)ui.notice(ui.tr('已调整计划日期，截止日期不变。','Rescheduled. Deadline unchanged.'))
   })
  }

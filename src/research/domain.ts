@@ -2,6 +2,7 @@ import type { Command, Paper, State, Task } from './contract'
 import { assertDate, assertText, assertState, check } from './validation'
 
 import { defaultSteps } from './checklist'
+import { changeStep, verifyProject, verifyTask } from './task-changes'
 
 export function emptyState(): State {
   return { revision: 0, projects: [], papers: [], tasks: [], candidates: [], sessions: [], results: [],
@@ -30,6 +31,7 @@ function finishFocus(state: State, at: number) {
 
 function editTask(state: State, command: Extract<Command, { type: 'edit' }>, now: number) {
   const task = required(state.tasks.find(t => t.id === command.id))
+  verifyTask(task, command.expected)
   const c = command.changes
   if (c.title !== undefined) task.title = assertText(c.title)
   if (c.planned !== undefined) task.planned = assertDate(c.planned)
@@ -99,6 +101,7 @@ export function transition(before: State, command: Command, now: number): State 
       state.projects = before.projects.map(p => p.id === command.id ? { ...p } : p)
       if (command.id) {
         const target = project(command.id)
+        verifyProject(target, command.expected)
         const old = new Set(target.collections)
         const pending = new Set(target.pendingCollections)
         // A different display order does not change the set of linked collections.
@@ -223,6 +226,13 @@ export function transition(before: State, command: Command, now: number): State 
     case 'edit':
       editTask(state, command, now)
       break
+    case 'step': {
+      const current = task(command.id)
+      const next = changeStep(current, command)
+      if (next === current) return before
+      state.tasks = state.tasks.map(t => t === current ? next : t)
+      break
+    }
     case 'start': {
       if (state.focus?.taskId === command.id) break
       if (command.id === null) {

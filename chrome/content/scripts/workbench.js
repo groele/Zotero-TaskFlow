@@ -37,6 +37,34 @@
     return zh ? title : translations.get(title) ?? title;
   }
 
+  // src/research/task-changes.ts
+  var messages = {
+    editor: [
+      "任务已在其他窗口更新，草稿未保存。请复制需要的内容后重新打开任务。",
+      "Task updated elsewhere. Your draft is still here. Copy your changes before reopening the task."
+    ],
+    project: [
+      "项目已更改，草稿未保存。请复制需要的内容后重新打开项目。",
+      "Project updated elsewhere. Your draft is still here. Copy your changes before reopening the project."
+    ],
+    action: [
+      "任务阶段或计划日已变更。请确认最新任务后重试。",
+      "The stage or plan date changed. Check the latest task and try again."
+    ],
+    step: [
+      "精读清单已变更。请核对当前清单后重新勾选。",
+      "The reading checklist changed. Check the current steps and try again."
+    ]
+  };
+  function taskError(error, zh) {
+    const kind = error?.taskFlowConflict;
+    return kind && Object.hasOwn(messages, kind) ? messages[kind][zh ? 0 : 1] : String(error);
+  }
+  function taskAction(task, changes, drag = false) {
+    const expected = drag || changes.planned !== void 0 ? { stage: task.stage, planned: task.planned } : { stage: task.stage };
+    return { type: "edit", id: task.id, changes, expected };
+  }
+
   // src/workbench/ui.ts
   var stages = ["todo", "skim", "deep", "done"];
   function day(d = /* @__PURE__ */ new Date()) {
@@ -191,7 +219,7 @@
       try {
         await fn();
       } catch (err) {
-        this.notice(String(err), true);
+        this.notice(taskError(err, this.zh), true);
       }
     }
     notice(message, error = false) {
@@ -542,7 +570,7 @@
         return;
       }
       void ui.run(async () => {
-        await ui.dispatch({ type: "edit", id: current.id, changes });
+        await ui.dispatch(taskAction(current, changes, true));
         if (changes.planned) ui.notice(ui.tr("已调整计划日期，截止日期不变。", "Rescheduled. Deadline unchanged."));
       });
     };
@@ -597,9 +625,8 @@
     const picked = new Set(project?.collections || []);
     const body = editor(ui, project ? tr("编辑项目", "Edit project") : tr("新建项目", "New project"), async () => {
       if (!name.value.trim()) throw new Error(tr("请输入项目名称", "Enter a project name"));
-      const latest = ui.state.projects.find((p) => p.id === project?.id);
-      if (project && JSON.stringify(project) !== JSON.stringify(latest)) throw new Error(tr("项目已更改，请重新打开", "Project updated. Reopen this editor."));
-      await ui.dispatch({ type: "project", id: project?.id, name: name.value.trim(), collections: Array.from(picked) });
+      const expected = project ? { name: project.name, collections: project.collections } : void 0;
+      await ui.dispatch({ type: "project", id: project?.id, name: name.value.trim(), collections: Array.from(picked), expected });
       if (!project) ui.go("projects");
     });
     const list2 = el("div", "checklist"), search = input("search", "", tr("搜索分类", "Find a collection"));
@@ -720,13 +747,11 @@
         if (ui.page === "project" && ui.project === project.value) ui.go("project", project.value);
         else if (ui.page !== "calendar") ui.go(values.planned === ui.today || values.due === ui.today ? "today" : "tasks");
       } else {
-        const latest = ui.taskMap.get(t.id);
-        if (!latest || JSON.stringify(t) !== JSON.stringify(latest)) throw new Error(tr("该任务已更新，请重新打开。", "Task updated elsewhere. Reopen this editor."));
         const changes = {
           ...values,
           ...stepChecks.length && profile.value === (t.profile || "general") ? { steps: t.steps.map((s, i) => ({ ...s, done: stepChecks[i].checked })) } : {}
         };
-        await ui.dispatch({ type: "edit", id: t.id, changes });
+        await ui.dispatch({ type: "edit", id: t.id, changes, expected: { task: t } });
       }
     });
     body.append(el("label", "field", tr("任务名称", "Task name"), name));
@@ -829,9 +854,9 @@
     if (t.paperId && !ui.papers.get(t.paperId)?.missing)
       result.append(button(tr("打开文献", "Open paper"), () => ui.api.open(t.paperId), "book", "icon", true));
     if (t.stage !== "done") {
-      if (wide && !ui.compact) result.append(button(tr("完成任务", "Complete task"), () => dispatch({ type: "edit", id: t.id, changes: { stage: "done" } }), "done", "icon", true));
+      if (wide && !ui.compact) result.append(button(tr("完成任务", "Complete task"), () => dispatch(taskAction(t, { stage: "done" })), "done", "icon", true));
       if (!wide && (!t.planned || t.planned > ui.today))
-        result.append(button(tr("加入今天", "Plan today"), () => dispatch({ type: "edit", id: t.id, changes: { planned: ui.today } }), "calendar", "icon", true));
+        result.append(button(tr("加入今天", "Plan today"), () => dispatch(taskAction(t, { planned: ui.today })), "calendar", "icon", true));
       result.append(button(active ? tr("暂停", "Pause") : tr("开始专注", "Focus"), () => dispatch({ type: active ? "stop" : "start", id: t.id }), active ? "pause" : "play", wide ? "primary" : "icon play", !wide));
     }
     return result;
@@ -841,7 +866,7 @@
     const done = t.stage === "done", active = ui.state.focus?.taskId === t.id;
     const toggle = button(
       done ? tr("重新打开任务", "Reopen task") : tr("完成任务", "Complete"),
-      () => dispatch({ type: "edit", id: t.id, changes: { stage: done ? t.kind === "todo" ? "todo" : t.steps.length ? "deep" : "skim" : "done" } }),
+      () => dispatch(taskAction(t, { stage: done ? t.kind === "todo" ? "todo" : t.steps.length ? "deep" : "skim" : "done" })),
       done ? "done" : void 0,
       "circle",
       true
@@ -893,8 +918,8 @@
       ui.compact && el(
         "div",
         "toolbar",
-        t.kind !== "todo" && t.stage !== "deep" && button(tr("进入精读", "Deep reading"), () => dispatch({ type: "edit", id: t.id, changes: { stage: "deep" } }), "book"),
-        button(tr("完成任务", "Complete"), () => dispatch({ type: "edit", id: t.id, changes: { stage: "done" } }), "done")
+        t.kind !== "todo" && t.stage !== "deep" && button(tr("进入精读", "Deep reading"), () => dispatch(taskAction(t, { stage: "deep" })), "book"),
+        button(tr("完成任务", "Complete"), () => dispatch(taskAction(t, { stage: "done" })), "done")
       )
     );
   }
@@ -1570,7 +1595,7 @@
         check.checked = s.done;
         check.onchange = () => ui.run(async () => {
           try {
-            await ui.dispatch({ type: "edit", id: task.id, changes: { steps: task.steps.map((v, j) => i === j ? { ...v, done: check.checked } : v) } });
+            await ui.dispatch({ type: "step", id: task.id, index: i, title: s.title, profile: task.profile, done: check.checked });
           } catch (e) {
             check.checked = s.done;
             throw e;

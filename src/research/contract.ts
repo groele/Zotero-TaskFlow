@@ -20,7 +20,7 @@ export interface State {
  settings:{notes:boolean;tags:boolean;windowed?:boolean}
 }
 export type Command =
- | {type:'project';id?:string;name:string;collections:string[]}
+ | {type:'project';id?:string;name:string;collections:string[];expected?:Pick<Project,'name'|'collections'>}
  | {type:'scan';projectId:string;papers:Paper[];initial:boolean;baselineIds?:string[];expectedCollections?:string[]}
  | {type:'paper';paper:Paper}
  | {type:'relink';revision:number;sources:string[];target:Paper}
@@ -28,7 +28,9 @@ export type Command =
  | {type:'schedule';items:{id:string;planned:string}[];planned:string}
  | {type:'todo';title:string;planned:string}
  | {type:'create';projectId:string;paper?:Paper;title:string;planned?:string;due?:string;important?:boolean;stage?:Stage;profile?:Profile}
- | {type:'edit';id:string;changes:Partial<Pick<Task,'title'|'planned'|'due'|'important'|'stage'|'profile'|'steps'>>}
+ | {type:'edit';id:string;changes:Partial<Pick<Task,'title'|'planned'|'due'|'important'|'stage'|'profile'|'steps'>>;
+    expected?:{task:Task}|{stage:Stage;planned?:string}}
+ | {type:'step';id:string;index:number;title:string;profile?:Profile;done:boolean}
  | {type:'start'|'stop';id:string|null}
  | {type:'endFree'}
  | {type:'result';result:ResultLink;historical?:boolean}

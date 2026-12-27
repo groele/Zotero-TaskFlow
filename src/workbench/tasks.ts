@@ -5,6 +5,7 @@ import {freeFocus} from './free-focus'
 import {contours} from './overview'
 import {taskEditor,projectEditor} from './editors'
 import type { Task } from '../research/contract'
+import { taskAction } from '../research/task-changes'
 
 export function placeholder(ui:UI,text:string,...buttons:HTMLElement[]) {
  return ui.el('div','empty',ui.icon('book'),ui.el('p','',text),...buttons)
@@ -24,9 +25,9 @@ export function controls(ui:UI,t:Task,wide=false) {
  if(t.paperId&&!ui.papers.get(t.paperId)?.missing)
   result.append(button(tr('打开文献','Open paper'),()=>ui.api.open(t.paperId!),'book','icon',true))
  if(t.stage!=='done'){
-  if(wide&&!ui.compact)result.append(button(tr('完成任务','Complete task'),()=>dispatch({type:'edit',id:t.id,changes:{stage:'done'}}),'done','icon',true))
+  if(wide&&!ui.compact)result.append(button(tr('完成任务','Complete task'),()=>dispatch(taskAction(t,{stage:'done'})),'done','icon',true))
   if(!wide&&(!t.planned||t.planned>ui.today))
-   result.append(button(tr('加入今天','Plan today'),()=>dispatch({type:'edit',id:t.id,changes:{planned:ui.today}}),'calendar','icon',true))
+   result.append(button(tr('加入今天','Plan today'),()=>dispatch(taskAction(t,{planned:ui.today})),'calendar','icon',true))
   result.append(button(active?tr('暂停','Pause'):tr('开始专注','Focus'),()=>dispatch({type:active?'stop':'start',id:t.id}),active?'pause':'play',wide?'primary':'icon play',!wide))
  }
  return result
@@ -36,7 +37,7 @@ export function taskRow(ui:UI,t:Task,compact=false) {
  const {el,button,tr,today,dispatch}=ui
  const done=t.stage==='done',active=ui.state.focus?.taskId===t.id
  const toggle=button(done?tr('重新打开任务','Reopen task'):tr('完成任务','Complete'),
-  ()=>dispatch({type:'edit',id:t.id,changes:{stage:done?t.kind==='todo'?'todo':t.steps.length?'deep':'skim':'done'}}),done?'done':undefined,'circle',true)
+  ()=>dispatch(taskAction(t,{stage:done?t.kind==='todo'?'todo':t.steps.length?'deep':'skim':'done'})),done?'done':undefined,'circle',true)
  const name=button(t.title,()=>taskEditor(ui,t),t.important?'flag':undefined,'title')
  const meta=el('div','meta',t.kind==='todo'?tr('日常待办','To-do'):ui.projectName(t.projectId),
   (t.kind!=='todo'||done)&&el('span','stage '+t.stage,ui.labels[t.stage]))
@@ -58,8 +59,8 @@ export function focusBanner(ui:UI,t:Task) {
    !!t.planned&&t.planned<ui.today&&el('span','',tr('延续自 ','Carried from ')+t.planned),
    !!t.due&&el('span',t.due<ui.today?'warning':'',t.due<ui.today?tr('已逾期 ','Overdue ')+t.due:tr('截止 ','Due ')+t.due))),
   timer(ui,t),controls(ui,t,true),
-  ui.compact&&el('div','toolbar',t.kind!=='todo'&&t.stage!=='deep'&&button(tr('进入精读','Deep reading'),()=>dispatch({type:'edit',id:t.id,changes:{stage:'deep'}}),'book'),
-   button(tr('完成任务','Complete'),()=>dispatch({type:'edit',id:t.id,changes:{stage:'done'}}),'done')))
+  ui.compact&&el('div','toolbar',t.kind!=='todo'&&t.stage!=='deep'&&button(tr('进入精读','Deep reading'),()=>dispatch(taskAction(t,{stage:'deep'})),'book'),
+   button(tr('完成任务','Complete'),()=>dispatch(taskAction(t,{stage:'done'})),'done')))
 }
 
 export function group(ui:UI,title:string,tasks:Task[],compact=false) {
