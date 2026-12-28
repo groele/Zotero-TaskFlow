@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.13 - 2026-12-28
+
+- Index project names once per progress-note batch. Tag-only runs skip this work.
+- Reject mismatched paper and note identities before writeback and verify the parent again after an asynchronous note save.
+
 ## 0.0.12 - 2026-12-27
 
 - Bind focus controls to the interval shown in the workbench, companion and item pane. Stale commands cannot stop a restarted timer or discard a newer free-focus subtotal.

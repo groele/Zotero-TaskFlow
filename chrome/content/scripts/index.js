@@ -2106,7 +2106,7 @@
       const old = readReceipt(z, source);
       if (!old.note) continue;
       const note = lookup(z.Items, old.note.id);
-      if (note?.isNote?.() && !note.deleted && note.topLevelItem && ref(note.topLevelItem) === target) {
+      if (note?.isNote?.() && !note.deleted && ref(note) === old.note.id && note.topLevelItem && ref(note.topLevelItem) === target) {
         moved.push(old.note);
       }
     }
@@ -2120,8 +2120,7 @@
   };
   var entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   var escape = (s) => s.replace(/[&<>"']/g, (char) => entities[char]);
-  function progress(state, tasks, lang) {
-    const projectNames = new Map(state.projects.map((p) => [p.id, p.name]));
+  function progress(projectNames, tasks, lang) {
     const lines = tasks.map((task) => {
       const project = projectNames.get(task.projectId);
       const label = (project ? project + " · " : "") + task.title;
@@ -2138,7 +2137,7 @@
     if (receipt.creating) throw new Error("Unconfirmed previous note save. Refusing to duplicate it.");
     if (previous) {
       note = lookup(z.Items, previous.id);
-      if (!note || note.deleted || !note.isNote?.() || note.libraryID !== item.libraryID || note.parentItemID !== item.id || !note.isEditable?.() || checksum(note.getNote()) !== previous.checksum) {
+      if (!note || note.deleted || !note.isNote?.() || ref(note) !== previous.id || note.libraryID !== item.libraryID || note.parentItemID !== item.id || !note.isEditable?.() || checksum(note.getNote()) !== previous.checksum) {
         throw new Error("TaskFlow note is missing, edited or read-only");
       }
       if (note.getNote() === html2) return;
@@ -2188,6 +2187,10 @@
     receipt.tag = add ? tag : void 0;
     record(z, ref(item), receipt);
   }
+  function assertWriteTarget(item, paperId) {
+    if (ref(item) !== paperId || !item.isRegularItem?.()) throw new Error("TaskFlow paper identity changed");
+    if (item.deleted || !item.isEditable?.()) throw new Error("Read-only Zotero item");
+  }
   async function writeProgress(z, state, ids, active) {
     if (!state.settings.tags && !state.settings.notes) return;
     const grouped = /* @__PURE__ */ new Map();
@@ -2198,22 +2201,24 @@
       grouped.set(task.paperId, list);
     }
     const failures = [];
+    let projectNames;
     for (const [paperId, tasks] of grouped) {
       if (!active()) return;
       try {
         const item = lookup(z.Items, paperId);
         if (!item || item.deleted) continue;
-        if (!item.isEditable?.()) throw new Error("Read-only Zotero item");
+        assertWriteTarget(item, paperId);
         const receipt = readReceipt(z, paperId);
         if (state.settings.notes) {
           try {
-            await writeNote(z, item, receipt, progress(state, tasks, z.locale?.startsWith("zh") ? 0 : 1));
+            projectNames ??= new Map(state.projects.map((p) => [p.id, p.name]));
+            await writeNote(z, item, receipt, progress(projectNames, tasks, z.locale?.startsWith("zh") ? 0 : 1));
           } catch (error) {
             failures.push(error);
           }
         }
         if (active() && state.settings.tags) {
-          if (item.deleted || !item.isEditable?.()) throw new Error("Read-only Zotero item");
+          assertWriteTarget(item, paperId);
           await writeTag(z, item, receipt, tasks);
         }
       } catch (error) {

@@ -562,3 +562,60 @@ test('native merge notification may precede the collection refresh and the merge
   assert.equal(snapshot().results[0].paperId,'1:Y')
   await lib.dispose()
 })
+
+const {writeProgress} = bundle('src/library/writeback.ts')
+
+test('batch progress indexes projects once per snapshot and skips indexing for tags alone', async () => {
+  const {paper,z,items,lib}=setup()
+  let reads=0
+  const projects=Array.from({length:100},(_,i)=>({id:String(i),get name(){reads++;return 'Project '+i}}))
+  const tasks=Array.from({length:200},(_,i)=>{
+    const p=paper('P'+i,i+1)
+    return {projectId:String(i%100),paperId:'1:'+p.key,stage:'todo',title:'Task '+i}
+  })
+  const ids=new Set(tasks.map(t=>t.paperId))
+  const state={settings:{tags:true,notes:false},projects,tasks}
+  await writeProgress(z,state,ids,()=>true)
+  assert.equal(reads,0)
+  state.settings.notes=true
+  await writeProgress(z,state,ids,()=>true)
+  assert.equal(reads,100)
+  const notes=items.filter(i=>i.isNote?.())
+  assert.equal(notes.length,200)
+  assert.match(notes[199].getNote(),/Project 99 · Task 199/)
+  projects[99]={id:'99',name:'Renamed'}
+  await writeProgress(z,state,new Set(['1:P199']),()=>true)
+  assert.match(notes[199].getNote(),/Renamed · Task 199/)
+  lib.dispose()
+})
+
+test('writeback rejects mismatched libraries, malformed references and non-paper targets',async()=>{
+  const {paper,z,items,prefs,lib}=setup()
+  const target=paper('P',10)
+  z.Items.getByLibraryAndKey=()=>target
+  for(const id of ['2:P','1:P:extra','1:OTHER','1:P']) {
+    if (id==='1:P') target.isRegularItem=()=>false
+    const state={settings:{tags:true,notes:true},projects:[],tasks:[{paperId:id,title:'Private',stage:'todo'}]}
+    await assert.rejects(writeProgress(z,state,new Set([id]),()=>true),AggregateError)
+    assert.equal(items.length,1)
+    assert.equal(target.tags.size,0)
+    assert.equal(prefs.size,0)
+  }
+  lib.dispose()
+})
+
+test('a different note with the same parent and content is never claimed by a stale receipt',async()=>{
+  const {paper,z,items,lib}=setup()
+  paper('A',1)
+  const state={settings:{notes:true},projects:[],tasks:[{paperId:'1:A',title:'Old',stage:'todo'}]}
+  const save=()=>writeProgress(z,state,new Set(['1:A']),()=>true)
+  await save()
+  const note=items[1]
+  const clone=Object.assign(new z.Item('note'),{libraryID:1,parentID:1,text:note.getNote()})
+  const get=z.Items.getByLibraryAndKey
+  z.Items.getByLibraryAndKey=(id,key)=>key===note.key?clone:get(id,key)
+  state.tasks[0].title='Changed'
+  await assert.rejects(save(),AggregateError)
+  assert.equal(clone.getNote(),note.getNote())
+  lib.dispose()
+})

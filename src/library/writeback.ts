@@ -38,7 +38,8 @@ export function adoptReceipt(z: any, sources: Set<string>, target: string) {
     const old = readReceipt(z, source)
     if (!old.note) continue
     const note = lookup(z.Items, old.note.id)
-    if (note?.isNote?.() && !note.deleted && note.topLevelItem && ref(note.topLevelItem) === target) {
+    if (note?.isNote?.() && !note.deleted && ref(note) === old.note.id &&
+        note.topLevelItem && ref(note.topLevelItem) === target) {
       moved.push(old.note)
     }
   }
@@ -52,8 +53,7 @@ const labels = {
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 const escape = (s: string) => s.replace(/[&<>"']/g, char => entities[char])
 
-function progress(state: State, tasks: Task[], lang: number) {
-  const projectNames = new Map(state.projects.map(p => [p.id, p.name]))
+function progress(projectNames: ReadonlyMap<string, string>, tasks: Task[], lang: number) {
   const lines = tasks.map(task => {
     const project = projectNames.get(task.projectId)
     const label = (project ? project + ' · ' : '') + task.title
@@ -74,7 +74,7 @@ async function writeNote(z: any, item: any, receipt: Receipt, html: string) {
   if (receipt.creating) throw new Error('Unconfirmed previous note save. Refusing to duplicate it.')
   if (previous) {
     note = lookup(z.Items, previous.id)
-    if (!note || note.deleted || !note.isNote?.() || note.libraryID !== item.libraryID ||
+    if (!note || note.deleted || !note.isNote?.() || ref(note) !== previous.id || note.libraryID !== item.libraryID ||
         note.parentItemID !== item.id || !note.isEditable?.() ||
         checksum(note.getNote()) !== previous.checksum) {
       throw new Error('TaskFlow note is missing, edited or read-only')
@@ -132,6 +132,11 @@ async function writeTag(z: any, item: any, receipt: Receipt, tasks: Task[]) {
   record(z, ref(item), receipt)
 }
 
+function assertWriteTarget(item: any, paperId: string) {
+  if (ref(item) !== paperId || !item.isRegularItem?.()) throw new Error('TaskFlow paper identity changed')
+  if (item.deleted || !item.isEditable?.()) throw new Error('Read-only Zotero item')
+}
+
 export async function writeProgress(z: any, state: State, ids: Set<string>, active: () => boolean) {
   if (!state.settings.tags && !state.settings.notes) return
   const grouped = new Map<string, Task[]>()
@@ -142,19 +147,22 @@ export async function writeProgress(z: any, state: State, ids: Set<string>, acti
     grouped.set(task.paperId, list)
   }
   const failures: unknown[] = []
+  let projectNames: Map<string, string> | undefined
   for (const [paperId, tasks] of grouped) {
     if (!active()) return
     try {
       const item = lookup(z.Items, paperId)
       if (!item || item.deleted) continue
-      if (!item.isEditable?.()) throw new Error('Read-only Zotero item')
+      assertWriteTarget(item, paperId)
       const receipt = readReceipt(z, paperId)
       if (state.settings.notes) {
-        try { await writeNote(z, item, receipt, progress(state, tasks, z.locale?.startsWith('zh') ? 0 : 1)) }
-        catch (error) { failures.push(error) }
+        try {
+          projectNames ??= new Map(state.projects.map(p => [p.id, p.name]))
+          await writeNote(z, item, receipt, progress(projectNames, tasks, z.locale?.startsWith('zh') ? 0 : 1))
+        } catch (error) { failures.push(error) }
       }
       if (active() && state.settings.tags) {
-        if (item.deleted || !item.isEditable?.()) throw new Error('Read-only Zotero item')
+        assertWriteTarget(item, paperId)
         await writeTag(z, item, receipt, tasks)
       }
     } catch (error) { failures.push(error) }
